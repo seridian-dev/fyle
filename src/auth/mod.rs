@@ -3,5 +3,6 @@
 //! The OAuth/OIDC flow is assembled from these parts: PKCE values, a loopback
 //! redirect listener, the authorization URL and a refresh-token store.
 
+pub mod authorize_url;
 pub mod loopback;
 pub mod pkce;
