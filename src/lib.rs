@@ -6,5 +6,6 @@ pub mod harness;
 pub mod startup;
 pub mod types;
 
+pub mod account;
 pub mod appearance;
 pub mod auth;

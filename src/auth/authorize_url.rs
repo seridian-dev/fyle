@@ -92,7 +92,7 @@ fn require_non_empty(name: &'static str, value: &str) -> Result<(), AuthorizeUrl
 }
 
 /// RFC 3986 unreserved characters pass through; every other byte becomes `%XX`.
-fn encode_component(value: &str) -> String {
+pub(crate) fn encode_component(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
