@@ -12,6 +12,7 @@ pub enum SidebarAction {
     StorageExplorer,
     RemoveBookmark(usize),
     AddBookmark(String),
+    Account,
 }
 fn location_icon(name: &str) -> Icon {
     match name {
@@ -170,6 +171,10 @@ pub fn render_sidebar(
                 action = Some(SidebarAction::StorageExplorer);
             }
             icons::show(ui, Icon::Drive, 18.0, colors::MUTED);
+            let response = nav_row(ui, "account", "Account", Icon::Account, false);
+            if response.clicked() {
+                action = Some(SidebarAction::Account);
+            }
             egui::CollapsingHeader::new(RichText::new("Storage").color(colors::MUTED))
                 .default_open(false)
                 .show(ui, |ui| {

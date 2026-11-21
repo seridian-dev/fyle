@@ -304,6 +304,8 @@ impl FileManager {
         match action {
             SidebarAction::Navigate(path) => self.navigate_to(path),
             SidebarAction::StorageExplorer => self.storage.toggle(&self.current_path),
+            // Sign-in flow lands in a later change; the entry point is inert until then.
+            SidebarAction::Account => {}
             SidebarAction::RemoveBookmark(index) => {
                 if remove_bookmark(&mut self.bookmarks, index) {
                     if let Err(e) = save_bookmarks(&self.bookmarks) {

@@ -31,6 +31,7 @@ pub enum Icon {
     Properties,
     Archive,
     Extract,
+    Account,
 }
 pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let rect = rect.shrink(rect.width() * 0.08);
@@ -164,6 +165,17 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Plus => {
             line(&[(12., 4.), (12., 20.)]);
             line(&[(4., 12.), (20., 12.)]);
+        }
+        Icon::Account => {
+            p.circle_stroke(point(12., 8.), rect.width() * 0.2, stroke);
+            line(&[
+                (4., 21.),
+                (4., 18.),
+                (8., 14.),
+                (16., 14.),
+                (20., 18.),
+                (20., 21.),
+            ]);
         }
         Icon::Peek => {
             line(&[
