@@ -4,6 +4,8 @@
 //! whether the upgrade card appears, so it is tested without a window.
 
 use crate::auth::authorize_url::encode_component;
+pub mod view;
+
 use crate::auth::http::{check_transport_url, HttpClient, HttpError, HttpResponse};
 use serde::Deserialize;
 use thiserror::Error;
