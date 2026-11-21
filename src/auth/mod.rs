@@ -4,7 +4,9 @@
 //! redirect listener, the authorization URL and a refresh-token store.
 
 pub mod authorize_url;
+pub mod config;
 pub mod discovery;
+pub mod flow;
 pub mod http;
 #[cfg(feature = "keychain")]
 pub mod keychain;
