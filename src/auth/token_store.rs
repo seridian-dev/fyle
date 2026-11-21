@@ -77,13 +77,11 @@ impl TokenStore for MemoryTokenStore {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod contract {
     use super::*;
-    use std::sync::Arc;
-    use std::thread;
 
     /// Contract every TokenStore implementation must satisfy.
-    fn assert_store_contract(store: &dyn TokenStore) {
+    pub(crate) fn assert_store_contract(store: &dyn TokenStore) {
         assert_eq!(
             store.get_refresh_token().expect("get"),
             None,
@@ -103,6 +101,14 @@ mod tests {
         assert_eq!(store.get_refresh_token().expect("get"), None);
         store.clear_refresh_token().expect("clear is idempotent");
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contract::assert_store_contract;
+    use super::*;
+    use std::sync::Arc;
+    use std::thread;
 
     #[test]
     fn memory_store_satisfies_contract() {

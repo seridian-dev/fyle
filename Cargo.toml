@@ -12,7 +12,8 @@ categories = ["filesystem", "gui"]
 
 [features]
 default = ["gui", "trash"]
-gui = ["dep:eframe", "dep:egui", "dep:sysinfo", "syntax", "terminal", "image-preview", "audio-preview"]
+gui = ["dep:eframe", "dep:egui", "dep:sysinfo", "syntax", "terminal", "image-preview", "audio-preview", "keychain"]
+keychain = ["dep:keyring"]
 trash = ["dep:trash"]
 image-preview = ["dep:image"]
 audio-preview = ["dep:rodio"]
@@ -69,12 +70,24 @@ tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 sevenz-rust2 = { version = "0.24", default-features = false, features = ["compress", "util"] }
 
+# OS keychain for the Seridian refresh token (MIT/Apache-2.0). Each target selects a
+# platform backend below; keyring 3 has no implicit mock store, so a target without
+# a backend fails the keychain calls instead of silently storing nothing.
+keyring = { version = "3", optional = true, default-features = false }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 cocoa = "0.25.0"
 objc = "0.2.7"
+keyring = { version = "3", optional = true, default-features = false, features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", optional = true, default-features = false, features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", optional = true, default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 
 [dev-dependencies]
 tempfile = "3.10"

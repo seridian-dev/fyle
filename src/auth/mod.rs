@@ -6,6 +6,8 @@
 pub mod authorize_url;
 pub mod discovery;
 pub mod http;
+#[cfg(feature = "keychain")]
+pub mod keychain;
 pub mod loopback;
 pub mod pkce;
 #[cfg(test)]
