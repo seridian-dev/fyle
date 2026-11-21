@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use thiserror::Error;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
+/// A connection that stays silent is dropped after this long, so it cannot hold the listener.
+const CONNECTION_READ_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
 const CALLBACK_PATH: &str = "/callback";
 const SUCCESS_PAGE: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
@@ -82,7 +84,9 @@ impl LoopbackRedirect {
         format!("http://127.0.0.1:{}{CALLBACK_PATH}", self.addr.port())
     }
 
-    /// Serve exactly one request and return the code if `state` matches.
+    /// Serve requests until one carries the expected state with a code, the provider
+    /// reports an error for that state, or `timeout` ends. Requests with a wrong state,
+    /// a wrong path or a malformed shape get an error page and do not end the wait.
     pub fn wait_for_code(
         self,
         expected_state: &str,
@@ -90,9 +94,29 @@ impl LoopbackRedirect {
     ) -> Result<AuthorizationCode, LoopbackError> {
         let deadline = Instant::now() + timeout;
         self.listener.set_nonblocking(true)?;
-        let mut stream = loop {
+        loop {
+            let mut stream = self.accept_before(deadline)?;
+            stream.set_nonblocking(false)?;
+            let remaining = deadline
+                .saturating_duration_since(Instant::now())
+                .max(Duration::from_millis(1));
+            stream.set_read_timeout(Some(remaining.min(CONNECTION_READ_TIMEOUT)))?;
+
+            let outcome = read_request_target(&mut stream)
+                .and_then(|target| evaluate_callback(&target, expected_state));
+            respond(&mut stream, &outcome);
+            match outcome {
+                Ok(_) | Err(LoopbackError::Provider(_)) => return outcome,
+                Err(_) => {}
+            }
+        }
+    }
+
+    /// Wait for the next connection, or fail with `Timeout` once `deadline` passes.
+    fn accept_before(&self, deadline: Instant) -> Result<TcpStream, LoopbackError> {
+        loop {
             match self.listener.accept() {
-                Ok((stream, _peer)) => break stream,
+                Ok((stream, _peer)) => return Ok(stream),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                     if Instant::now() >= deadline {
                         return Err(LoopbackError::Timeout);
@@ -101,17 +125,7 @@ impl LoopbackRedirect {
                 }
                 Err(error) => return Err(error.into()),
             }
-        };
-        stream.set_nonblocking(false)?;
-        let remaining = deadline
-            .saturating_duration_since(Instant::now())
-            .max(Duration::from_millis(1));
-        stream.set_read_timeout(Some(remaining))?;
-
-        let outcome = read_request_target(&mut stream)
-            .and_then(|target| evaluate_callback(&target, expected_state));
-        respond(&mut stream, &outcome);
-        outcome
+        }
     }
 }
 
@@ -157,7 +171,8 @@ fn find_head_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|window| window == b"\r\n\r\n")
 }
 
-/// Validate the callback target: path, provider error, state, then code.
+/// Validate the callback target in this order: path, state, provider error, code.
+/// A provider error is only reported for the expected state; otherwise it is ignored.
 fn evaluate_callback(
     target: &str,
     expected_state: &str,
@@ -180,12 +195,12 @@ fn evaluate_callback(
             _ => {}
         }
     }
-    if let Some(error) = error {
-        return Err(LoopbackError::Provider(sanitize_error_code(&error)));
-    }
     let state = state.ok_or(LoopbackError::StateMismatch)?;
     if !constant_time_eq(state.as_bytes(), expected_state.as_bytes()) {
         return Err(LoopbackError::StateMismatch);
+    }
+    if let Some(error) = error {
+        return Err(LoopbackError::Provider(sanitize_error_code(&error)));
     }
     match code {
         Some(code) if !code.is_empty() => Ok(AuthorizationCode(code)),
@@ -255,9 +270,9 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, TcpStream};
     use std::thread;
 
-    const WAIT: Duration = Duration::from_secs(5);
+    const WAIT: Duration = Duration::from_secs(10);
 
-    /// Send a raw HTTP request to the listener and return the full response text.
+    /// Send a raw HTTP request on a new connection and return the full response text.
     fn send(addr: SocketAddr, request: &str) -> String {
         let mut stream = TcpStream::connect(addr).expect("connect");
         stream.set_read_timeout(Some(WAIT)).expect("timeout");
@@ -267,17 +282,22 @@ mod tests {
         response
     }
 
-    /// Run the receiver on a thread, perform one request, return (receiver result, HTTP response).
-    fn round_trip(
+    fn get(target: &str) -> String {
+        format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    }
+
+    /// Run the receiver on a thread and return its handle plus the bound address.
+    fn start(
         expected_state: &'static str,
-        request_target: &str,
-    ) -> (Result<AuthorizationCode, LoopbackError>, String) {
+        timeout: Duration,
+    ) -> (
+        SocketAddr,
+        thread::JoinHandle<Result<AuthorizationCode, LoopbackError>>,
+    ) {
         let redirect = LoopbackRedirect::bind().expect("bind");
         let addr = redirect.local_addr();
-        let server = thread::spawn(move || redirect.wait_for_code(expected_state, WAIT));
-        let request = format!("GET {request_target} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-        let response = send(addr, &request);
-        (server.join().expect("server thread"), response)
+        let handle = thread::spawn(move || redirect.wait_for_code(expected_state, timeout));
+        (addr, handle)
     }
 
     #[test]
@@ -300,54 +320,117 @@ mod tests {
 
     #[test]
     fn accepts_matching_state_and_returns_code() {
-        let (result, response) = round_trip("s-123", "/callback?code=abc%2Bdef&state=s-123");
-        assert_eq!(result.expect("code").as_str(), "abc+def");
+        let (addr, handle) = start("s-123", WAIT);
+        let response = send(addr, &get("/callback?code=abc%2Bdef&state=s-123"));
+        assert_eq!(
+            handle.join().expect("thread").expect("code").as_str(),
+            "abc+def"
+        );
         assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
         assert!(response.contains("You can close this window"), "{response}");
         assert!(response.contains("text/html"), "{response}");
     }
 
     #[test]
-    fn rejects_mismatched_state_and_still_answers_politely() {
-        let (result, response) = round_trip("expected", "/callback?code=abc&state=attacker");
-        assert!(matches!(result, Err(LoopbackError::StateMismatch)));
-        assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
-        assert!(!response.contains("abc"), "code must not be echoed");
+    fn wrong_state_is_answered_400_and_listening_continues() {
+        let (addr, handle) = start("expected", WAIT);
+        let attacker = send(addr, &get("/callback?code=abc&state=attacker"));
+        assert!(attacker.starts_with("HTTP/1.1 400 "), "{attacker}");
+        assert!(!attacker.contains("abc"), "code must not be echoed");
+        let real = send(addr, &get("/callback?code=real&state=expected"));
+        assert!(real.starts_with("HTTP/1.1 200 "), "{real}");
+        assert_eq!(
+            handle.join().expect("thread").expect("code").as_str(),
+            "real"
+        );
     }
 
     #[test]
-    fn provider_error_parameter_fails_the_flow() {
-        let (result, response) = round_trip(
-            "s-1",
-            "/callback?error=access_denied&error_description=nope&state=s-1",
+    fn malformed_requests_are_answered_400_and_listening_continues() {
+        let (addr, handle) = start("s-1", WAIT);
+        let garbage = send(addr, "BOGUS\r\n\r\n");
+        assert!(garbage.starts_with("HTTP/1.1 400 "), "{garbage}");
+        let post = send(addr, "POST /callback?code=x&state=s-1 HTTP/1.1\r\n\r\n");
+        assert!(post.starts_with("HTTP/1.1 400 "), "{post}");
+        let real = send(addr, &get("/callback?code=ok&state=s-1"));
+        assert!(real.starts_with("HTTP/1.1 200 "), "{real}");
+        assert_eq!(handle.join().expect("thread").expect("code").as_str(), "ok");
+    }
+
+    #[test]
+    fn other_paths_are_answered_404_and_listening_continues() {
+        let (addr, handle) = start("s-1", WAIT);
+        let favicon = send(addr, &get("/favicon.ico"));
+        assert!(favicon.starts_with("HTTP/1.1 404 "), "{favicon}");
+        let real = send(addr, &get("/callback?code=ok&state=s-1"));
+        assert!(real.starts_with("HTTP/1.1 200 "), "{real}");
+        assert!(handle.join().expect("thread").is_ok());
+    }
+
+    #[test]
+    fn correct_state_without_code_is_answered_400_and_listening_continues() {
+        let (addr, handle) = start("s-1", WAIT);
+        let no_code = send(addr, &get("/callback?state=s-1"));
+        assert!(no_code.starts_with("HTTP/1.1 400 "), "{no_code}");
+        let real = send(addr, &get("/callback?code=ok&state=s-1"));
+        assert!(real.starts_with("HTTP/1.1 200 "), "{real}");
+        assert_eq!(handle.join().expect("thread").expect("code").as_str(), "ok");
+    }
+
+    #[test]
+    fn provider_error_with_matching_state_ends_the_flow() {
+        let (addr, handle) = start("s-1", WAIT);
+        let response = send(
+            addr,
+            &get("/callback?error=access_denied&error_description=nope&state=s-1"),
         );
-        match result {
+        assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
+        match handle.join().expect("thread") {
             Err(LoopbackError::Provider(code)) => assert_eq!(code, "access_denied"),
             other => panic!("expected provider error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn provider_error_with_wrong_state_is_ignored() {
+        let (addr, handle) = start("s-1", Duration::from_millis(300));
+        let response = send(addr, &get("/callback?error=access_denied&state=forged"));
         assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
+        assert!(matches!(
+            handle.join().expect("thread"),
+            Err(LoopbackError::Timeout)
+        ));
     }
 
     #[test]
-    fn callback_without_code_is_rejected() {
-        let (result, _) = round_trip("s-1", "/callback?state=s-1");
-        assert!(matches!(result, Err(LoopbackError::MissingCode)));
-    }
-
-    #[test]
-    fn other_paths_are_not_the_callback() {
-        let (result, response) = round_trip("s-1", "/favicon.ico");
-        assert!(matches!(result, Err(LoopbackError::UnexpectedPath)));
-        assert!(response.starts_with("HTTP/1.1 404 "), "{response}");
-    }
-
-    #[test]
-    fn times_out_when_no_request_arrives() {
+    fn times_out_when_no_matching_request_arrives() {
         let redirect = LoopbackRedirect::bind().expect("bind");
         let started = std::time::Instant::now();
         let result = redirect.wait_for_code("s-1", Duration::from_millis(200));
         assert!(matches!(result, Err(LoopbackError::Timeout)));
         assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn timeout_still_applies_after_rejected_requests() {
+        let (addr, handle) = start("s-1", Duration::from_millis(400));
+        let _ = send(addr, &get("/callback?code=x&state=wrong"));
+        assert!(matches!(
+            handle.join().expect("thread"),
+            Err(LoopbackError::Timeout)
+        ));
+    }
+
+    #[test]
+    fn silent_connection_does_not_block_a_later_valid_callback() {
+        let (addr, handle) = start("s-1", WAIT);
+        // Connect and send nothing; it must be dropped quickly, not hold the listener.
+        let _idle = TcpStream::connect(addr).expect("idle connect");
+        let started = std::time::Instant::now();
+        let real = send(addr, &get("/callback?code=ok&state=s-1"));
+        assert!(real.starts_with("HTTP/1.1 200 "), "{real}");
+        assert!(handle.join().expect("thread").is_ok());
+        assert!(started.elapsed() < Duration::from_secs(8));
     }
 
     #[test]
