@@ -52,6 +52,8 @@ getrandom = "0.2"
 png = "0.17"
 
 # Seridian sign-in: PKCE S256 code challenge (MIT/Apache-2.0)
+# Sign-in HTTP client: rustls TLS only, no redirects followed by the client wrapper
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 sha2 = { version = "0.10", default-features = false }
 base64 = { version = "0.22", default-features = false, features = ["std"] }
 image = { version = "0.24.9", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"], optional = true }

@@ -4,6 +4,7 @@
 //! redirect listener, the authorization URL and a refresh-token store.
 
 pub mod authorize_url;
+pub mod http;
 pub mod loopback;
 pub mod pkce;
 pub mod token_store;
