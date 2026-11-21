@@ -4,7 +4,10 @@
 //! redirect listener, the authorization URL and a refresh-token store.
 
 pub mod authorize_url;
+pub mod discovery;
 pub mod http;
 pub mod loopback;
 pub mod pkce;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod token_store;
