@@ -1,5 +1,6 @@
-//! Refresh-token storage behind a trait. An in-memory store ships now; an OS
-//! keychain implementation is a later decision and must pass the same contract.
+//! Refresh-token storage behind a trait. `MemoryTokenStore` serves tests and headless
+//! use; `keychain::KeychainTokenStore` (feature `keychain`) stores the token in the OS
+//! keychain. Every implementation must pass `contract::assert_store_contract`.
 
 use std::sync::Mutex;
 use thiserror::Error;

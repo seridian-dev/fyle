@@ -242,3 +242,22 @@ run in the embedded surface. ANSI foreground/background colors are painted as
 cell runs and the cursor is visible. Terminal mouse reports and clipboard
 selection remain follow-up work; this is not complete emulator compatibility
 yet.
+
+## Seridian account boundary
+
+`src/auth/` holds the sign-in building blocks and stays headless. `http.rs` is the
+only network seam: `HttpClient` with a rustls-only `ureq` client that does not
+follow redirects and caps bodies. `discovery.rs` checks the OIDC issuer and
+requires PKCE S256. `pkce.rs`, `authorize_url.rs` and `loopback.rs` build the
+authorization request and receive the callback on 127.0.0.1. `token.rs` exchanges
+codes, rotates refresh tokens (persist before use, clear only on `invalid_grant`)
+and keeps access tokens in memory with a 60 s skew. `flow.rs` runs the whole sign-in
+and sign-out, taking the browser as a closure. `config.rs` resolves the issuer, API
+base and organization from environment variables, then `account.json`, then placeholder
+constants. `keychain.rs` (feature `keychain`, on for `gui`) is the only place a refresh
+token is persisted.
+
+`src/account/` is the headless account state, the `GET /v1/files/me` fetch, the
+pure upsell policy and the view model. It never imports egui. `src/app/account.rs`
+is the GUI shell: it runs jobs on background threads, opens the browser through
+`webbrowser`, and renders the view model. Browser launch happens only in the GUI.

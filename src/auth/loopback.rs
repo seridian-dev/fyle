@@ -1,7 +1,9 @@
-//! One-shot loopback redirect receiver for the OAuth authorization-code flow.
+//! Loopback redirect receiver for the OAuth authorization-code flow.
 //!
-//! Binds `127.0.0.1` only, on an ephemeral port, and accepts exactly one
-//! request to `/callback`. Blocking std::net only; no async runtime.
+//! Binds `127.0.0.1` only, on an ephemeral port. It serves requests to
+//! `/callback` until one carries the expected state with a code, or the provider
+//! reports an error for that state, or the timeout ends. Other requests are
+//! answered with an error page and ignored. Blocking std::net only; no async runtime.
 
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
