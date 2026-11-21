@@ -12,7 +12,7 @@ categories = ["filesystem", "gui"]
 
 [features]
 default = ["gui", "trash"]
-gui = ["dep:eframe", "dep:egui", "dep:sysinfo", "syntax", "terminal", "image-preview", "audio-preview", "keychain"]
+gui = ["dep:eframe", "dep:egui", "dep:sysinfo", "syntax", "terminal", "image-preview", "audio-preview", "keychain", "dep:webbrowser"]
 keychain = ["dep:keyring"]
 trash = ["dep:trash"]
 image-preview = ["dep:image"]
@@ -74,6 +74,8 @@ sevenz-rust2 = { version = "0.24", default-features = false, features = ["compre
 # platform backend below; keyring 3 has no implicit mock store, so a target without
 # a backend fails the keychain calls instead of silently storing nothing.
 keyring = { version = "3", optional = true, default-features = false }
+# Opens the sign-in and upgrade pages in the default browser (GUI only).
+webbrowser = { version = "0.8", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

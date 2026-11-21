@@ -1795,6 +1795,7 @@ dependencies = [
  "url",
  "vt100",
  "walkdir",
+ "webbrowser",
  "zip",
 ]
 

@@ -180,6 +180,7 @@ impl eframe::App for FileManager {
         self.poll_directory();
         self.poll_operation();
         self.storage.poll();
+        self.account.poll();
         self.poll_preview();
         self.editor.poll_worker();
         self.review.poll();
@@ -189,6 +190,7 @@ impl eframe::App for FileManager {
             || self.editor.is_saving()
             || self.review.is_busy()
             || self.storage.is_scanning()
+            || self.account.is_busy()
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
@@ -266,6 +268,7 @@ impl eframe::App for FileManager {
             });
         }
 
+        self.account.show(ctx);
         self.render_preview(ctx);
 
         // Main content area

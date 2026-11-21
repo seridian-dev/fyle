@@ -1,3 +1,4 @@
+mod account;
 mod actions;
 mod appearance;
 mod audio;
@@ -126,6 +127,7 @@ pub(crate) struct FileManager {
     editor: editor::Editor,
     review: review::Review,
     storage: storage::StorageExplorer,
+    account: account::AccountPanel,
     terminal: terminal::TerminalPanel,
     preview_open: bool,
     preview_wrap: bool,
@@ -218,6 +220,7 @@ impl FileManager {
             editor: editor::Editor::default(),
             review: review::Review::default(),
             storage: storage::StorageExplorer::default(),
+            account: account::AccountPanel::new(),
             terminal: terminal::TerminalPanel::default(),
             preview_open: false,
             preview_wrap: true,
