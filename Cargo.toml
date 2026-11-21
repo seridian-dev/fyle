@@ -50,6 +50,10 @@ env_logger = "0.11"
 # Local agent harness: authenticated loopback transport and PNG capture
 getrandom = "0.2"
 png = "0.17"
+
+# Seridian sign-in: PKCE S256 code challenge (MIT/Apache-2.0)
+sha2 = { version = "0.10", default-features = false }
+base64 = { version = "0.22", default-features = false, features = ["std"] }
 image = { version = "0.24.9", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp"], optional = true }
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "symphonia-aiff", "symphonia-aac", "symphonia-adpcm", "symphonia-caf", "symphonia-flac", "symphonia-isomp4", "symphonia-mp3", "symphonia-ogg", "symphonia-pcm", "symphonia-vorbis", "symphonia-wav"], optional = true }
 

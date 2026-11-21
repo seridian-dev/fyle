@@ -7,3 +7,4 @@ pub mod startup;
 pub mod types;
 
 pub mod appearance;
+pub mod auth;
