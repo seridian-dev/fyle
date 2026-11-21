@@ -10,4 +10,5 @@ pub mod loopback;
 pub mod pkce;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub mod token;
 pub mod token_store;
