@@ -3,8 +3,16 @@
 use thiserror::Error;
 use url::Url;
 
-/// Scopes requested for sign-in. `offline_access` yields a refresh token.
-pub const DEFAULT_SCOPES: &[&str] = &["openid", "profile", "email", "offline_access"];
+/// Scopes requested for sign-in. `offline_access` yields a refresh token;
+/// `files:read` and `files:write` authorize the Seridian Files API.
+pub const DEFAULT_SCOPES: &[&str] = &[
+    "openid",
+    "profile",
+    "email",
+    "offline_access",
+    "files:read",
+    "files:write",
+];
 
 /// Inputs for one authorization request. Borrowed; nothing is retained.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,10 +140,17 @@ mod tests {
     }
 
     #[test]
-    fn default_scopes_include_offline_access_and_openid_basics() {
+    fn default_scopes_request_identity_refresh_and_files_access() {
         assert_eq!(
             DEFAULT_SCOPES,
-            &["openid", "profile", "email", "offline_access"]
+            &[
+                "openid",
+                "profile",
+                "email",
+                "offline_access",
+                "files:read",
+                "files:write"
+            ]
         );
     }
 
@@ -147,7 +162,10 @@ mod tests {
         assert_eq!(q["response_type"], "code");
         assert_eq!(q["client_id"], "fyle-desktop");
         assert_eq!(q["redirect_uri"], REDIRECT);
-        assert_eq!(q["scope"], "openid profile email offline_access");
+        assert_eq!(
+            q["scope"],
+            "openid profile email offline_access files:read files:write"
+        );
         assert_eq!(q["state"], "state-abc");
         assert_eq!(
             q["code_challenge"],
@@ -161,7 +179,9 @@ mod tests {
     fn spaces_in_scope_and_colons_in_redirect_are_percent_encoded() {
         let url = build_authorization_url(&params(DEFAULT_SCOPES)).expect("valid");
         assert!(
-            url.contains("scope=openid%20profile%20email%20offline_access"),
+            url.contains(
+                "scope=openid%20profile%20email%20offline_access%20files%3Aread%20files%3Awrite"
+            ),
             "{url}"
         );
         assert!(
