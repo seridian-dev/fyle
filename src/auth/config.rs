@@ -28,8 +28,10 @@ pub struct AuthConfig {
     pub issuer: String,
     pub api_base: String,
     pub client_id: String,
-    /// Organization whose plan and usage the account panel shows.
-    pub organization_id: Option<String>,
+    /// Organization forced by `FYLE_SERIDIAN_ORGANIZATION_ID`. Skips the picker when set.
+    pub organization_override: Option<String>,
+    /// Organization chosen in the Account panel, stored as `organizationId` in `account.json`.
+    pub saved_organization: Option<String>,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -42,6 +44,10 @@ pub enum ConfigError {
     InvalidUrl(&'static str),
     #[error("{0} must use https (http is allowed only for loopback)")]
     InsecureUrl(&'static str),
+    #[error("account settings file could not be written")]
+    WriteFailed,
+    #[error("organization id is empty")]
+    InvalidOrganization,
 }
 
 #[derive(Deserialize, Default)]
@@ -80,7 +86,10 @@ pub fn resolve(
         issuer,
         api_base,
         client_id: DEFAULT_CLIENT_ID.to_owned(),
-        organization_id: pick(ENV_ORGANIZATION_ID, &file.organization_id),
+        organization_override: env(ENV_ORGANIZATION_ID).filter(|value| !value.trim().is_empty()),
+        saved_organization: file
+            .organization_id
+            .filter(|value| !value.trim().is_empty()),
     })
 }
 
@@ -98,6 +107,38 @@ pub fn load(
         None => None,
     };
     resolve(file_json.as_deref(), env)
+}
+
+/// Store the chosen organization as `organizationId`, keeping every other key.
+pub fn save_organization(config_dir: &Path, organization_id: &str) -> Result<(), ConfigError> {
+    let id = organization_id.trim();
+    if id.is_empty() {
+        return Err(ConfigError::InvalidOrganization);
+    }
+    let path = config_dir.join(CONFIG_FILE_NAME);
+    // A file that is not a JSON object is refused, never overwritten: it may hold other settings.
+    let mut settings = match std::fs::read_to_string(&path) {
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(serde_json::Value::Object(map)) => map,
+            _ => return Err(ConfigError::MalformedFile),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
+        Err(_) => return Err(ConfigError::Unreadable),
+    };
+    settings.insert(
+        "organizationId".to_owned(),
+        serde_json::Value::String(id.to_owned()),
+    );
+    let text = serde_json::to_string_pretty(&serde_json::Value::Object(settings))
+        .map_err(|_| ConfigError::WriteFailed)?;
+    std::fs::create_dir_all(config_dir).map_err(|_| ConfigError::WriteFailed)?;
+    // Write a sibling temporary file and rename it over the old one, so a crash never leaves half a file.
+    let temporary = config_dir.join(format!("{CONFIG_FILE_NAME}.tmp"));
+    std::fs::write(&temporary, text.as_bytes()).map_err(|_| ConfigError::WriteFailed)?;
+    std::fs::rename(&temporary, &path).map_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+        ConfigError::WriteFailed
+    })
 }
 
 /// Trim, drop trailing slashes, and require a URL without query or fragment that passes the transport rule.
@@ -134,7 +175,8 @@ mod tests {
         assert_eq!(config.issuer, DEFAULT_ISSUER);
         assert_eq!(config.api_base, DEFAULT_API_BASE);
         assert_eq!(config.client_id, DEFAULT_CLIENT_ID);
-        assert_eq!(config.organization_id, None);
+        assert_eq!(config.organization_override, None);
+        assert_eq!(config.saved_organization, None);
         assert_eq!(DEFAULT_ISSUER, "https://auth.seridian.dev");
         assert_eq!(DEFAULT_API_BASE, "https://api.seridian.dev");
     }
@@ -145,7 +187,7 @@ mod tests {
         let config = resolve(Some(file), &no_env()).expect("file");
         assert_eq!(config.issuer, "https://id.example.test");
         assert_eq!(config.api_base, "https://api.example.test");
-        assert_eq!(config.organization_id.as_deref(), Some("org_1"));
+        assert_eq!(config.saved_organization.as_deref(), Some("org_1"));
     }
 
     #[test]
@@ -157,7 +199,8 @@ mod tests {
         ]);
         let config = resolve(Some(file), &env).expect("env");
         assert_eq!(config.issuer, "https://from-env.example");
-        assert_eq!(config.organization_id.as_deref(), Some("org_env"));
+        assert_eq!(config.organization_override.as_deref(), Some("org_env"));
+        assert_eq!(config.saved_organization, None);
     }
 
     #[test]
@@ -173,7 +216,15 @@ mod tests {
         let env = env_from(&[(ENV_API_BASE, ""), (ENV_ORGANIZATION_ID, "")]);
         let config = resolve(Some(file), &env).expect("resolved");
         assert_eq!(config.api_base, "https://api.example.test");
-        assert_eq!(config.organization_id, None);
+        assert_eq!(config.organization_override, None);
+    }
+
+    #[test]
+    fn saved_choice_is_not_mistaken_for_an_override() {
+        let file = r#"{"organizationId":"org_saved"}"#;
+        let config = resolve(Some(file), &no_env()).expect("file");
+        assert_eq!(config.saved_organization.as_deref(), Some("org_saved"));
+        assert_eq!(config.organization_override, None);
     }
 
     #[test]
@@ -226,7 +277,61 @@ mod tests {
         )
         .expect("write");
         let config = load(Some(dir.path()), &no_env()).expect("file");
-        assert_eq!(config.organization_id.as_deref(), Some("org_disk"));
+        assert_eq!(config.saved_organization.as_deref(), Some("org_disk"));
+    }
+
+    #[test]
+    fn saving_keeps_the_other_settings_and_round_trips() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join(CONFIG_FILE_NAME),
+            r#"{"issuer":"https://id.example.test","apiBase":"https://api.example.test"}"#,
+        )
+        .expect("write");
+        save_organization(dir.path(), "org_chosen").expect("saved");
+        let config = load(Some(dir.path()), &no_env()).expect("reloaded");
+        assert_eq!(config.saved_organization.as_deref(), Some("org_chosen"));
+        assert_eq!(config.issuer, "https://id.example.test");
+        assert_eq!(config.api_base, "https://api.example.test");
+    }
+
+    #[test]
+    fn saving_replaces_the_previous_choice() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        save_organization(dir.path(), "org_first").expect("first");
+        save_organization(dir.path(), "org_second").expect("second");
+        let config = load(Some(dir.path()), &no_env()).expect("reloaded");
+        assert_eq!(config.saved_organization.as_deref(), Some("org_second"));
+    }
+
+    #[test]
+    fn saving_creates_the_config_directory_when_missing() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let dir = root.path().join("fyle");
+        save_organization(&dir, "org_new").expect("saved");
+        assert!(dir.join(CONFIG_FILE_NAME).is_file());
+    }
+
+    #[test]
+    fn a_malformed_file_is_not_overwritten() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join(CONFIG_FILE_NAME);
+        std::fs::write(&path, "{not json").expect("write");
+        assert_eq!(
+            save_organization(dir.path(), "org_x"),
+            Err(ConfigError::MalformedFile)
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "{not json");
+    }
+
+    #[test]
+    fn blank_organization_ids_are_refused_without_writing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        assert_eq!(
+            save_organization(dir.path(), "   "),
+            Err(ConfigError::InvalidOrganization)
+        );
+        assert!(!dir.path().join(CONFIG_FILE_NAME).exists());
     }
 
     #[test]

@@ -8,6 +8,7 @@ pub mod organizations;
 pub mod view;
 
 use crate::auth::http::{check_transport_url, HttpClient, HttpError, HttpResponse};
+use organizations::Organization;
 use serde::Deserialize;
 use thiserror::Error;
 
@@ -31,10 +32,16 @@ pub enum AccountState {
     SigningIn,
     SignedIn {
         email: Option<String>,
+        organization: Organization,
         plan: String,
         used: u64,
         limit: u64,
         can_upgrade: bool,
+    },
+    /// The account has several organizations and the user must pick one.
+    ChooseOrganization {
+        email: Option<String>,
+        organizations: Vec<Organization>,
     },
     /// A short, user-facing message. It never contains tokens or raw server text.
     Error(String),
@@ -43,9 +50,10 @@ pub enum AccountState {
 impl AccountState {
     /// Combine the signed-in identity with the files view.
     #[must_use]
-    pub fn signed_in(email: Option<String>, me: &FilesMe) -> Self {
+    pub fn signed_in(email: Option<String>, organization: Organization, me: &FilesMe) -> Self {
         Self::SignedIn {
             email,
+            organization,
             plan: me.plan.clone(),
             used: me.used_bytes,
             limit: me.limit_bytes,
@@ -216,9 +224,19 @@ mod tests {
         )
     }
 
+    fn test_org() -> Organization {
+        Organization {
+            id: "org_1".to_owned(),
+            name: "Acme".to_owned(),
+            slug: "acme".to_owned(),
+            role: "owner".to_owned(),
+        }
+    }
+
     fn signed_in(plan: &str, used: u64, limit: u64, can_upgrade: bool) -> AccountState {
         AccountState::SignedIn {
             email: Some("ada@example.com".to_owned()),
+            organization: test_org(),
             plan: plan.to_owned(),
             used,
             limit,
@@ -439,9 +457,10 @@ mod tests {
             can_upgrade: true,
         };
         assert_eq!(
-            AccountState::signed_in(None, &me),
+            AccountState::signed_in(None, test_org(), &me),
             AccountState::SignedIn {
                 email: None,
+                organization: test_org(),
                 plan: "free".to_owned(),
                 used: 1,
                 limit: 2,

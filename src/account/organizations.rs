@@ -26,6 +26,42 @@ impl Organization {
     }
 }
 
+/// What the account does once the organization list is known.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selection {
+    /// Use this organization for Seridian Files.
+    Use(Organization),
+    /// The user must pick one of these in the Account panel.
+    Choose(Vec<Organization>),
+    /// The account has no organization with Seridian Files.
+    NoOrganizations,
+    /// `FYLE_SERIDIAN_ORGANIZATION_ID` names an organization this account cannot use.
+    OverrideUnavailable,
+}
+
+/// Pick the organization in this order: the environment override, the saved choice
+/// (when it is still in the list), the only organization, and otherwise a picker.
+/// A saved choice that no longer appears is ignored rather than failing.
+#[must_use]
+pub fn select(
+    organizations: &[Organization],
+    override_id: Option<&str>,
+    saved_id: Option<&str>,
+) -> Selection {
+    let find = |id: &str| organizations.iter().find(|org| org.id == id).cloned();
+    if let Some(id) = override_id {
+        return find(id).map_or(Selection::OverrideUnavailable, Selection::Use);
+    }
+    if let Some(org) = saved_id.and_then(find) {
+        return Selection::Use(org);
+    }
+    match organizations {
+        [] => Selection::NoOrganizations,
+        [only] => Selection::Use(only.clone()),
+        many => Selection::Choose(many.to_vec()),
+    }
+}
+
 #[derive(Deserialize)]
 struct Envelope {
     data: Option<Vec<OrganizationWire>>,
@@ -243,6 +279,85 @@ mod tests {
             Err(AccountError::Http(HttpError::InsecureUrl))
         ));
         assert!(http.requests().is_empty());
+    }
+
+    // ---- selection ----
+
+    fn two() -> Vec<Organization> {
+        vec![
+            org("org_1", "Acme", "acme", "owner"),
+            org("org_2", "Beta Labs", "beta-labs", "member"),
+        ]
+    }
+
+    #[test]
+    fn a_single_organization_is_used_without_a_picker() {
+        let only = vec![org("org_1", "Acme", "acme", "member")];
+        assert_eq!(
+            select(&only, None, None),
+            Selection::Use(org("org_1", "Acme", "acme", "member"))
+        );
+    }
+
+    #[test]
+    fn several_organizations_without_a_saved_choice_need_a_picker() {
+        assert_eq!(select(&two(), None, None), Selection::Choose(two()));
+    }
+
+    #[test]
+    fn a_saved_choice_that_is_still_listed_is_used() {
+        assert_eq!(
+            select(&two(), None, Some("org_2")),
+            Selection::Use(org("org_2", "Beta Labs", "beta-labs", "member"))
+        );
+    }
+
+    #[test]
+    fn a_stale_saved_choice_is_ignored_and_the_picker_returns() {
+        assert_eq!(
+            select(&two(), None, Some("org_gone")),
+            Selection::Choose(two())
+        );
+    }
+
+    #[test]
+    fn a_stale_saved_choice_falls_back_to_the_only_organization() {
+        let only = vec![org("org_1", "Acme", "acme", "owner")];
+        assert_eq!(
+            select(&only, None, Some("org_gone")),
+            Selection::Use(org("org_1", "Acme", "acme", "owner"))
+        );
+    }
+
+    #[test]
+    fn the_environment_override_beats_the_saved_choice_and_skips_the_picker() {
+        assert_eq!(
+            select(&two(), Some("org_1"), Some("org_2")),
+            Selection::Use(org("org_1", "Acme", "acme", "owner"))
+        );
+    }
+
+    #[test]
+    fn an_override_outside_the_account_is_unavailable_not_silently_replaced() {
+        assert_eq!(
+            select(&two(), Some("org_other"), Some("org_2")),
+            Selection::OverrideUnavailable
+        );
+        let only = vec![org("org_1", "Acme", "acme", "owner")];
+        assert_eq!(
+            select(&only, Some("org_other"), None),
+            Selection::OverrideUnavailable
+        );
+    }
+
+    #[test]
+    fn an_account_without_organizations_has_nothing_to_select() {
+        assert_eq!(select(&[], None, None), Selection::NoOrganizations);
+        assert_eq!(select(&[], None, Some("org_1")), Selection::NoOrganizations);
+        assert_eq!(
+            select(&[], Some("org_1"), None),
+            Selection::OverrideUnavailable
+        );
     }
 
     // ---- ownership ----

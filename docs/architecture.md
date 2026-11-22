@@ -253,8 +253,11 @@ authorization request and receive the callback on 127.0.0.1. `token.rs` exchange
 codes, rotates refresh tokens (persist before use, clear only on `invalid_grant`)
 and keeps access tokens in memory with a 60 s skew. `flow.rs` runs the whole sign-in
 and sign-out, taking the browser as a closure. `config.rs` resolves the issuer, API
-base and organization from environment variables, then `account.json`, then placeholder
-constants. `keychain.rs` (feature `keychain`, on for `gui`) is the only place a refresh
+base from environment variables, then `account.json`, then placeholder constants. The
+organization is not configured by default: `account/organizations.rs` lists the caller's
+organizations and `select` uses `FYLE_SERIDIAN_ORGANIZATION_ID` only as an override, then
+the saved `organizationId` (written by `save_organization`, other keys kept), then the only
+organization, and otherwise asks the user to pick one in the Account panel. `keychain.rs` (feature `keychain`, on for `gui`) is the only place a refresh
 token is persisted.
 
 `src/account/` is the headless account state, the `GET /v1/files/me` fetch, the

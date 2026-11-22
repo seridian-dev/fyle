@@ -19,17 +19,30 @@ pub struct UpsellCard {
     pub button: &'static str,
 }
 
+/// One organization row in the picker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerRow {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AccountView {
     pub headline: String,
+    /// Organization name, shown only when signed in to one.
+    pub organization: Option<String>,
     /// Plan label, shown only when signed in.
     pub plan: Option<String>,
     pub usage: Option<UsageView>,
     pub upsell: Option<UpsellCard>,
+    /// Organizations to choose from; empty unless the user must pick one.
+    pub picker: Vec<PickerRow>,
     /// Short status or error line.
     pub message: Option<String>,
     pub show_sign_in: bool,
     pub show_refresh: bool,
+    pub show_switch: bool,
     pub show_sign_out: bool,
     pub busy: bool,
 }
@@ -54,12 +67,15 @@ pub fn format_bytes(bytes: u64) -> String {
 pub fn view_model(state: &AccountState) -> AccountView {
     let mut view = AccountView {
         headline: "Not signed in".to_owned(),
+        organization: None,
         plan: None,
         usage: None,
         upsell: None,
+        picker: Vec::new(),
         message: None,
         show_sign_in: false,
         show_refresh: false,
+        show_switch: false,
         show_sign_out: false,
         busy: false,
     };
@@ -73,14 +89,29 @@ pub fn view_model(state: &AccountState) -> AccountView {
             view.show_sign_in = true;
             view.message = Some(message.clone());
         }
+        AccountState::ChooseOrganization { organizations, .. } => {
+            view.headline = "Choose an organization".to_owned();
+            view.picker = organizations
+                .iter()
+                .map(|org| PickerRow {
+                    id: org.id.clone(),
+                    name: org.name.clone(),
+                    role: org.role.clone(),
+                })
+                .collect();
+            view.message = Some("Choose the organization to use with Seridian Files.".to_owned());
+            view.show_sign_out = true;
+        }
         AccountState::SignedIn {
             email,
+            organization,
             plan,
             used,
             limit,
             ..
         } => {
             view.headline = email.clone().unwrap_or_else(|| "Signed in".to_owned());
+            view.organization = Some(organization.name.clone());
             view.plan = Some(plan.clone());
             view.usage = Some(UsageView {
                 fraction: usage_fraction(*used, *limit),
@@ -88,6 +119,7 @@ pub fn view_model(state: &AccountState) -> AccountView {
             });
             view.upsell = upsell_reason(state).map(|reason| upsell_card(reason, *used, *limit));
             view.show_refresh = true;
+            view.show_switch = true;
             view.show_sign_out = true;
         }
     }
@@ -114,6 +146,7 @@ fn upsell_card(reason: UpsellReason, used: u64, limit: u64) -> UpsellCard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::account::organizations::Organization;
 
     const GB: u64 = 1024 * 1024 * 1024;
 
@@ -126,6 +159,7 @@ mod tests {
     ) -> AccountState {
         AccountState::SignedIn {
             email: email.map(str::to_owned),
+            organization: org("org_1", "Acme", "owner"),
             plan: plan.to_owned(),
             used,
             limit,
@@ -219,6 +253,73 @@ mod tests {
     fn no_card_when_upgrade_is_not_offered() {
         let view = view_model(&signed_in(None, "free", 2 * GB, GB, false));
         assert_eq!(view.upsell, None);
+    }
+
+    fn org(id: &str, name: &str, role: &str) -> Organization {
+        Organization {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            slug: name.to_lowercase(),
+            role: role.to_owned(),
+        }
+    }
+
+    #[test]
+    fn choosing_lists_each_organization_with_its_name_and_role() {
+        let state = AccountState::ChooseOrganization {
+            email: Some("ada@example.com".to_owned()),
+            organizations: vec![
+                org("org_1", "Acme", "owner"),
+                org("org_2", "Beta Labs", "member"),
+            ],
+        };
+        let view = view_model(&state);
+        assert_eq!(
+            view.picker,
+            vec![
+                PickerRow {
+                    id: "org_1".to_owned(),
+                    name: "Acme".to_owned(),
+                    role: "owner".to_owned(),
+                },
+                PickerRow {
+                    id: "org_2".to_owned(),
+                    name: "Beta Labs".to_owned(),
+                    role: "member".to_owned(),
+                },
+            ]
+        );
+        assert!(view.headline.to_lowercase().contains("choose"));
+        assert_eq!(view.usage, None);
+        assert_eq!(view.upsell, None);
+        assert!(view.show_sign_out);
+        assert!(!view.show_sign_in);
+    }
+
+    #[test]
+    fn signed_in_shows_the_organization_name_and_a_switch_action() {
+        let state = AccountState::SignedIn {
+            email: None,
+            organization: org("org_1", "Acme", "owner"),
+            plan: "plus".to_owned(),
+            used: 1,
+            limit: GB,
+            can_upgrade: false,
+        };
+        let view = view_model(&state);
+        assert_eq!(view.organization.as_deref(), Some("Acme"));
+        assert!(view.show_switch);
+        assert!(view.picker.is_empty());
+    }
+
+    #[test]
+    fn signed_out_and_error_states_have_no_picker_or_switch() {
+        for state in [AccountState::SignedOut, AccountState::Error("x".to_owned())] {
+            let view = view_model(&state);
+            assert!(view.picker.is_empty());
+            assert!(!view.show_switch);
+            assert_eq!(view.organization, None);
+        }
     }
 
     #[test]

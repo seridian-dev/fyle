@@ -122,7 +122,8 @@ mod tests {
             issuer: ISSUER.to_owned(),
             api_base: "https://api.seridian.dev".to_owned(),
             client_id: "fyle-desktop".to_owned(),
-            organization_id: Some("org_1".to_owned()),
+            organization_override: None,
+            saved_organization: Some("org_1".to_owned()),
         }
     }
 

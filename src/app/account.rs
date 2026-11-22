@@ -4,6 +4,7 @@
 //! one `AccountState` back over a channel. Rendering only reads the view model.
 use crate::theme::colors;
 use eframe::egui::{self, RichText};
+use fyle::account::organizations::{fetch_organizations, select, Selection};
 use fyle::account::view::{view_model, UPGRADE_URL};
 use fyle::account::{fetch_files_me, AccountError, AccountState};
 use fyle::auth::config::{self, AuthConfig};
@@ -13,6 +14,7 @@ use fyle::auth::http::{HttpClient, UreqClient};
 use fyle::auth::keychain::KeychainTokenStore;
 use fyle::auth::token::{self, OAuthClient, TokenError};
 use fyle::auth::token_store::TokenStore;
+use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Instant;
@@ -21,22 +23,28 @@ use std::time::Instant;
 #[derive(Clone)]
 struct Deps {
     config: AuthConfig,
+    config_dir: Option<PathBuf>,
     http: Arc<dyn HttpClient>,
     store: Arc<dyn TokenStore>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Action {
     SignIn,
     Refresh,
     SignOut,
     Upgrade,
+    /// Forget the saved organization and show the picker again.
+    Switch,
+    /// Save this organization as the choice and load its usage.
+    Choose(String),
 }
 
 pub(super) struct AccountPanel {
     pub(super) open: bool,
     state: AccountState,
     config: Result<AuthConfig, String>,
+    config_dir: Option<PathBuf>,
     store: Option<Arc<dyn TokenStore>>,
     http: Arc<dyn HttpClient>,
     job: Option<mpsc::Receiver<AccountState>>,
@@ -49,6 +57,7 @@ impl AccountPanel {
         let dir = dirs::config_dir().map(|dir| dir.join("fyle"));
         let config = config::load(dir.as_deref(), &|key| std::env::var(key).ok())
             .map_err(|error| error.to_string());
+        let config_dir = dir.clone();
         let store = KeychainTokenStore::new()
             .ok()
             .map(|store| Arc::new(store) as Arc<dyn TokenStore>);
@@ -56,6 +65,7 @@ impl AccountPanel {
             open: false,
             state: AccountState::SignedOut,
             config,
+            config_dir,
             store,
             http: Arc::new(UreqClient::new()),
             job: None,
@@ -112,6 +122,11 @@ impl AccountPanel {
             .default_width(320.0)
             .show(ctx, |ui| {
                 ui.label(RichText::new(&view.headline).strong().size(16.0));
+                if let Some(organization) = &view.organization {
+                    ui.label(
+                        RichText::new(format!("Organization: {organization}")).color(colors::MUTED),
+                    );
+                }
                 if let Some(plan) = &view.plan {
                     ui.label(RichText::new(format!("Plan: {plan}")).color(colors::MUTED));
                 }
@@ -124,6 +139,12 @@ impl AccountPanel {
                     ui.label(card.body.as_str());
                     if ui.button(card.button).clicked() {
                         action = Some(Action::Upgrade);
+                    }
+                }
+                for row in &view.picker {
+                    let label = format!("{}  ·  {}", row.name, row.role);
+                    if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
+                        action = Some(Action::Choose(row.id.clone()));
                     }
                 }
                 if let Some(message) = &view.message {
@@ -148,6 +169,13 @@ impl AccountPanel {
                     {
                         action = Some(Action::Refresh);
                     }
+                    if view.show_switch
+                        && ui
+                            .add_enabled(!busy, egui::Button::new("Switch organization"))
+                            .clicked()
+                    {
+                        action = Some(Action::Switch);
+                    }
                     if view.show_sign_out
                         && ui
                             .add_enabled(!busy, egui::Button::new("Sign out"))
@@ -171,6 +199,18 @@ impl AccountPanel {
                     self.notice = Some("Could not open your browser.".to_owned());
                 }
             }
+            Action::Switch => match self.deps() {
+                Ok(mut deps) => {
+                    // Ignore the saved choice for this run so the picker is offered again.
+                    deps.config.saved_organization = None;
+                    self.spawn(None, move || refresh_job(&deps));
+                }
+                Err(message) => self.state = AccountState::Error(message),
+            },
+            Action::Choose(organization_id) => match self.deps() {
+                Ok(deps) => self.spawn(None, move || choose_job(deps, &organization_id)),
+                Err(message) => self.state = AccountState::Error(message),
+            },
             Action::SignIn => match self.deps() {
                 Ok(deps) => self.spawn(Some(AccountState::SigningIn), move || sign_in_job(&deps)),
                 Err(message) => self.state = AccountState::Error(message),
@@ -197,6 +237,7 @@ impl AccountPanel {
             .ok_or_else(|| "Secure storage is unavailable on this device.".to_owned())?;
         Ok(Deps {
             config,
+            config_dir: self.config_dir.clone(),
             http: Arc::clone(&self.http),
             store,
         })
@@ -231,7 +272,7 @@ fn sign_in_job(deps: &Deps) -> AccountState {
         open,
         CALLBACK_TIMEOUT,
     ) {
-        Ok(tokens) => files_state(deps, tokens.email, tokens.access.expose()),
+        Ok(tokens) => account_state(deps, tokens.email, tokens.access.expose()),
         Err(error) => AccountState::Error(sign_in_message(&error)),
     }
 }
@@ -257,7 +298,7 @@ fn refresh_job(deps: &Deps) -> AccountState {
         deps.store.as_ref(),
         Instant::now(),
     ) {
-        Ok(tokens) => files_state(deps, tokens.email, tokens.access.expose()),
+        Ok(tokens) => account_state(deps, tokens.email, tokens.access.expose()),
         Err(TokenError::SignInRequired) => AccountState::SignedOut,
         Err(_) => AccountState::Error("Could not refresh sign-in. Try again.".to_owned()),
     }
@@ -276,21 +317,50 @@ fn sign_out_job(deps: &Deps) -> AccountState {
     }
 }
 
-/// Fetch usage for the configured organization with a fresh access token.
-fn files_state(deps: &Deps, email: Option<String>, access: &str) -> AccountState {
-    let Some(organization) = deps.config.organization_id.as_deref() else {
-        return AccountState::Error(
-            "Usage needs an organization. Set organizationId in account.json.".to_owned(),
-        );
+/// Save the picked organization, then load it. The in-memory choice is updated too,
+/// so the refresh that follows uses it without re-reading the file.
+fn choose_job(mut deps: Deps, organization_id: &str) -> AccountState {
+    let saved = deps
+        .config_dir
+        .as_deref()
+        .map(|dir| config::save_organization(dir, organization_id).is_ok())
+        .unwrap_or(false);
+    if !saved {
+        return AccountState::Error("Could not save your organization choice.".to_owned());
+    }
+    deps.config.saved_organization = Some(organization_id.to_owned());
+    refresh_job(&deps)
+}
+
+/// Pick the organization for this account, then load its usage with the access token.
+fn account_state(deps: &Deps, email: Option<String>, access: &str) -> AccountState {
+    let api = deps.config.api_base.as_str();
+    let organizations = match fetch_organizations(deps.http.as_ref(), api, access) {
+        Ok(organizations) => organizations,
+        Err(error) => return AccountState::Error(files_message(&error)),
     };
-    match fetch_files_me(
-        deps.http.as_ref(),
-        &deps.config.api_base,
-        organization,
-        access,
+    match select(
+        &organizations,
+        deps.config.organization_override.as_deref(),
+        deps.config.saved_organization.as_deref(),
     ) {
-        Ok(me) => AccountState::signed_in(email, &me),
-        Err(error) => AccountState::Error(files_message(&error)),
+        Selection::Use(organization) => {
+            match fetch_files_me(deps.http.as_ref(), api, &organization.id, access) {
+                Ok(me) => AccountState::signed_in(email, organization, &me),
+                Err(error) => AccountState::Error(files_message(&error)),
+            }
+        }
+        Selection::Choose(organizations) => AccountState::ChooseOrganization {
+            email,
+            organizations,
+        },
+        Selection::NoOrganizations => AccountState::Error(
+            "No organization on this account can use Seridian Files.".to_owned(),
+        ),
+        Selection::OverrideUnavailable => AccountState::Error(
+            "The organization in FYLE_SERIDIAN_ORGANIZATION_ID is not available to this account."
+                .to_owned(),
+        ),
     }
 }
 
@@ -313,6 +383,9 @@ fn files_message(error: &AccountError) -> String {
     match error {
         AccountError::Unauthorized => "Sign in again to continue.".to_owned(),
         AccountError::Forbidden => "This account cannot use Seridian Files.".to_owned(),
+        AccountError::MissingPermission => {
+            "Sign in again to grant Seridian Files access.".to_owned()
+        }
         AccountError::Http(_) => "Could not reach Seridian.".to_owned(),
         AccountError::Api(_) | AccountError::Malformed => {
             "Seridian Files is unavailable right now.".to_owned()
