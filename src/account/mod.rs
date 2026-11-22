@@ -4,6 +4,7 @@
 //! whether the upgrade card appears, so it is tested without a window.
 
 use crate::auth::authorize_url::encode_component;
+pub mod organizations;
 pub mod view;
 
 use crate::auth::http::{check_transport_url, HttpClient, HttpError, HttpResponse};
@@ -67,6 +68,8 @@ pub enum AccountError {
     Unauthorized,
     #[error("this account cannot use Seridian Files")]
     Forbidden,
+    #[error("sign-in is missing the Seridian Files permission")]
+    MissingPermission,
     #[error("Seridian Files returned an error (code {0})")]
     Api(String),
     #[error("Seridian Files response was not understood")]
