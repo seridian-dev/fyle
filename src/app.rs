@@ -43,16 +43,22 @@ pub(crate) fn register_terminal_font(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         TERMINAL_FONT_FAMILY.to_owned(),
-        egui::FontData::from_static(include_bytes!(
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
             "../assets/fonts/JetBrainsMonoNerdFont-Regular.ttf"
-        )),
+        ))),
     );
     if let Some(system_font) = system_monospace_font() {
         fonts.font_data.insert(
             SYSTEM_TERMINAL_FONT_FAMILY.to_owned(),
-            egui::FontData::from_owned(system_font),
+            std::sync::Arc::new(egui::FontData::from_owned(system_font)),
         );
     }
+    // egui no longer bundles arrow glyphs (sort indicators); fall back to the bundled mono font.
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .push(TERMINAL_FONT_FAMILY.to_owned());
     let mut family = fonts
         .families
         .get(&egui::FontFamily::Monospace)

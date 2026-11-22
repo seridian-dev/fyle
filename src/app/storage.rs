@@ -258,7 +258,7 @@ impl StorageExplorer {
 
             let entries = &summary.entries;
             egui::ScrollArea::vertical()
-                .id_source("storage_entries")
+                .id_salt("storage_entries")
                 .auto_shrink([false, false])
                 .show_rows(ui, 25.0, entries.len(), |ui, rows| {
                     for index in rows {
@@ -678,7 +678,7 @@ fn paint_pie_segment(ui: &egui::Ui, center: egui::Pos2, segment: &PieSegment, em
         points,
         closed: true,
         fill,
-        stroke,
+        stroke: stroke.into(),
     }));
 }
 

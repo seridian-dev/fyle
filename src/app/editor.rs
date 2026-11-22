@@ -174,13 +174,13 @@ impl Editor {
             self.save_active();
         }
         if ctx.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::F)) {
-            ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("editor_find")));
+            ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("editor_find")));
         }
         let mut close_requested = false;
         let mut save_requested = false;
         let mut requested_match = None;
         egui::Window::new("F Y L E   //   SOURCE EDITOR")
-            .id(egui::Id::new("fyle_source_editor"))
+            .id(egui::Id::unique("fyle_source_editor"))
             .default_size([820.0, 610.0])
             .min_size([520.0, 340.0])
             .resizable(true)
@@ -233,7 +233,7 @@ impl Editor {
                         let old_find = self.find.clone();
                         let response = ui.add(
                             egui::TextEdit::singleline(&mut self.find)
-                                .id_source("editor_find")
+                                .id_salt("editor_find")
                                 .desired_width(260.0)
                                 .hint_text("Search this document · Ctrl+F"),
                         );
@@ -302,7 +302,10 @@ impl Editor {
                         });
                     let cache = std::cell::RefCell::new(cached);
                     let text = document.text_mut();
-                    let mut layouter = |ui: &egui::Ui, source: &str, wrap_width: f32| {
+                    let mut layouter = |ui: &egui::Ui,
+                                        source: &dyn egui::TextBuffer,
+                                        wrap_width: f32| {
+                        let source = source.as_str();
                         let mut cached = cache.borrow_mut();
                         if cached.1 != source {
                             *cached = (
@@ -313,17 +316,17 @@ impl Editor {
                         }
                         let mut job = cached.2.clone();
                         job.wrap.max_width = wrap_width;
-                        ui.fonts(|fonts| fonts.layout_job(job))
+                        ui.fonts_mut(|fonts| fonts.layout_job(job))
                     };
                     egui::ScrollArea::both()
-                        .id_source(("fyle_editor_scroll", &path))
+                        .id_salt(("fyle_editor_scroll", &path))
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             let edit_id = ui.make_persistent_id(("editor_text", &path));
                             let line_count = text.split('\n').count().max(1);
                             let font_id = egui::TextStyle::Monospace.resolve(ui.style());
                             let digits = line_count.to_string();
-                            let gutter_width = ui.fonts(|fonts| {
+                            let gutter_width = ui.fonts_mut(|fonts| {
                                 fonts
                                     .layout_no_wrap(
                                         digits,
@@ -335,8 +338,8 @@ impl Editor {
                             }) + 16.0;
                             let output = ui
                                 .add_enabled_ui(!is_saving, |ui| {
-                                    let mut margin = egui::Margin::same(8.0);
-                                    margin.left += gutter_width;
+                                    let mut margin = egui::Margin::same(8);
+                                    margin.left += gutter_width.round().clamp(0.0, 100.0) as i8;
                                     egui::TextEdit::multiline(text)
                                         .id(edit_id)
                                         .font(egui::TextStyle::Monospace)
@@ -492,8 +495,8 @@ fn paint_line_numbers(ui: &egui::Ui, output: &egui::text_edit::TextEditOutput, g
     let font = egui::FontId::monospace(egui::TextStyle::Monospace.resolve(ui.style()).size);
     for row in &output.galley.rows {
         if start_of_line {
-            let y = output.galley_pos.y + row.rect.center().y;
-            if y >= clip.top() - row.rect.height() && y <= clip.bottom() + row.rect.height() {
+            let y = output.galley_pos.y + row.rect().center().y;
+            if y >= clip.top() - row.rect().height() && y <= clip.bottom() + row.rect().height() {
                 painter.text(
                     egui::pos2(gutter.right() - 6.0, y),
                     egui::Align2::RIGHT_CENTER,

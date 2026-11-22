@@ -14,6 +14,7 @@ pub fn accent(ui: &mut egui::Ui, label: impl Into<RichText>, color: Color32) -> 
             response.rect.expand(1.0),
             4.0,
             Stroke::new(1.0_f32, color.gamma_multiply(0.72)),
+            egui::StrokeKind::Middle,
         );
     }
     response
@@ -48,6 +49,7 @@ pub fn subtle(ui: &mut egui::Ui, label: impl Into<RichText>) -> egui::Response {
             response.rect.expand(1.0),
             4.0,
             Stroke::new(1.0_f32, colors::CYAN),
+            egui::StrokeKind::Middle,
         );
     }
     response
@@ -65,6 +67,7 @@ pub fn compact(ui: &mut egui::Ui, label: impl Into<RichText>) -> egui::Response 
             response.rect.expand(1.0),
             4.0,
             Stroke::new(1.0_f32, colors::CYAN),
+            egui::StrokeKind::Middle,
         );
     }
     response

@@ -42,7 +42,7 @@ impl FileManager {
             && !self.location_open
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::F))
         {
-            ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("file_search")));
+            ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("file_search")));
             return;
         }
         if self.dialog == DialogType::None
@@ -79,7 +79,7 @@ impl FileManager {
             || self.location_open
             || self.palette.open
             || self.dialog != DialogType::None
-            || ctx.wants_keyboard_input()
+            || ctx.egui_wants_keyboard_input()
         {
             return;
         }
@@ -182,9 +182,12 @@ impl FileManager {
         if dropped.is_empty() {
             return;
         }
-        let effect = ctx
-            .input(|i| fyle::desktop::dnd::drag_effect(i.raw.modifiers.alt, i.raw.modifiers.shift));
-        let paths: Vec<PathBuf> = dropped.into_iter().filter_map(|file| file.path).collect();
+        let effect =
+            ctx.input(|i| fyle::desktop::dnd::drag_effect(i.modifiers.alt, i.modifiers.shift));
+        let paths: Vec<PathBuf> = dropped
+            .into_iter()
+            .map(|file| file.path().to_path_buf())
+            .collect();
         if let Some(intent) = fyle::desktop::dnd::incoming_intent(paths, &self.current_path, effect)
         {
             self.dialog = match intent.effect {

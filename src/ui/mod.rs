@@ -89,7 +89,7 @@ mod performance_tests {
             let ctx = egui::Context::default();
             RENDERED_ENTRIES.with(|count| count.set(0));
             let start = std::time::Instant::now();
-            let _ = ctx.run(
+            ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
                         egui::Pos2::ZERO,
@@ -97,8 +97,8 @@ mod performance_tests {
                     )),
                     ..Default::default()
                 },
-                |ctx| {
-                    egui::CentralPanel::default().show(ctx, |ui| {
+                |ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
                         if grid {
                             grid_view::render_grid_view(ui, &entries);
                         } else {
@@ -111,7 +111,8 @@ mod performance_tests {
                         }
                     });
                 },
-            );
+            )
+            .drop_without_applying_deltas();
             let rendered = RENDERED_ENTRIES.with(|count| count.get());
             println!(
                 "grid={grid}, total={}, rendered={rendered}, elapsed={:?}",
@@ -138,7 +139,7 @@ pub(crate) fn expose_control(
 ) {
     let Some(controls) = ui
         .ctx()
-        .data(|data| data.get_temp::<ControlMap>(eframe::egui::Id::new(HARNESS_CONTROLS_ID)))
+        .data(|data| data.get_temp::<ControlMap>(eframe::egui::Id::unique(HARNESS_CONTROLS_ID)))
     else {
         return;
     };

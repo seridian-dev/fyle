@@ -29,7 +29,9 @@ pub enum ContextMenuAction {
 pub(crate) fn menu_item(ui: &mut Ui, id: &str, label: &str, icon: Icon, accent: Color32) -> bool {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 29.0), egui::Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, false, label));
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, response.enabled(), false, label)
+    });
 
     let fill = if response.is_pointer_button_down_on() {
         Color32::from_rgb(10, 51, 66)
@@ -44,6 +46,7 @@ pub(crate) fn menu_item(ui: &mut Ui, id: &str, label: &str, icon: Icon, accent: 
             rect,
             2.0,
             Stroke::new(1.0_f32, accent.linear_multiply(0.75)),
+            egui::StrokeKind::Middle,
         );
         ui.painter().rect_filled(
             egui::Rect::from_min_max(rect.min, egui::pos2(rect.left() + 2.0, rect.bottom())),
@@ -84,18 +87,18 @@ pub fn show_context_menu(ctx: &Context, pos: Pos2, target: &FileEntry) -> Contex
     let mut action = ContextMenuAction::None;
     let mut menu_rect = egui::Rect::NOTHING;
 
-    egui::Area::new(egui::Id::new("context_menu"))
+    egui::Area::new(egui::Id::unique("context_menu"))
         .fixed_pos(pos)
         .constrain(true)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            let response = egui::Frame::none()
+            let response = egui::Frame::NONE
                 .fill(colors::DEEP_CHARCOAL)
                 .stroke(Stroke::new(
                     1.0_f32,
                     colors::ELECTRIC_BLUE.linear_multiply(0.8),
                 ))
-                .inner_margin(egui::Margin::same(5.0))
+                .inner_margin(egui::Margin::same(5))
                 .show(ui, |ui| {
                     ui.set_width(CONTEXT_MENU_WIDTH);
                     ui.label(

@@ -30,7 +30,7 @@ fn nav_row(ui: &mut Ui, id: &str, label: &str, icon: Icon, active: bool) -> egui
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), Sense::click());
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, active, label)
+        egui::WidgetInfo::selected(egui::Role::Button, response.enabled(), active, label)
     });
     if ui.is_rect_visible(rect) {
         let fill = if active {
@@ -73,7 +73,7 @@ pub fn render_sidebar(
 ) -> Option<SidebarAction> {
     let mut action = None;
     egui::ScrollArea::vertical()
-        .id_source("places_scroll")
+        .id_salt("places_scroll")
         .show(ui, |ui| {
             ui.add_space(10.0);
             ui.label(
@@ -155,7 +155,7 @@ pub fn render_sidebar(
                         colors::CRIMSON,
                     ) {
                         action = Some(SidebarAction::RemoveBookmark(index));
-                        ui.close_menu();
+                        ui.close();
                     }
                 });
             }
@@ -179,7 +179,7 @@ pub fn render_sidebar(
                 .default_open(false)
                 .show(ui, |ui| {
                     for info in storage.entries() {
-                        ui.add(egui::Label::new(RichText::new(&info.name).small()).truncate(true))
+                        ui.add(egui::Label::new(RichText::new(&info.name).small()).truncate())
                             .on_hover_text(&info.name);
                         ui.add(
                             egui::ProgressBar::new(info.usage_percent / 100.0)

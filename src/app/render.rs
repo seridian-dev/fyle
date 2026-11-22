@@ -68,15 +68,20 @@ impl FileManager {
         }
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Tooltip,
-            egui::Id::new("external_drop_overlay"),
+            egui::Id::unique("external_drop_overlay"),
         ));
-        let rect = ctx.screen_rect().shrink(18.0);
+        let rect = ctx.content_rect().shrink(18.0);
         painter.rect_filled(
             rect,
             10.0,
             egui::Color32::from_rgba_unmultiplied(2, 32, 24, 190),
         );
-        painter.rect_stroke(rect, 10.0, egui::Stroke::new(2.0_f32, colors::CYBER_GREEN));
+        painter.rect_stroke(
+            rect,
+            10.0,
+            egui::Stroke::new(2.0_f32, colors::CYBER_GREEN),
+            egui::StrokeKind::Middle,
+        );
         let label = format!(
             "DROP {} ITEM{} INTO THIS FOLDER",
             count,
@@ -116,7 +121,7 @@ impl FileManager {
                             .size(12.0)
                             .color(colors::MUTED),
                         )
-                        .truncate(true),
+                        .truncate(),
                     );
                 }
             } else if !self.selected_entries.is_empty() {
@@ -157,7 +162,7 @@ impl eframe::App for FileManager {
         self.automation_input(ctx, input);
         self.workspace_input(input);
     }
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(target_os = "macos")]
         if self
             .native_menu
@@ -199,18 +204,24 @@ impl eframe::App for FileManager {
             self.handle_keyboard(ctx);
             self.handle_external_drop(ctx);
         }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let ctx = &ctx;
 
         // Show error messages
         self.show_error(ctx);
         self.render_drop_overlay(ctx);
 
-        egui::TopBottomPanel::top("top_panel").show(ctx, |ui| {
-            ui.set_enabled(
-                self.operation.is_none()
-                    && !self.palette.open
-                    && !self.location_open
-                    && !self.appearance_open,
-            );
+        egui::Panel::top("top_panel").show(ui, |ui| {
+            if !(self.operation.is_none()
+                && !self.palette.open
+                && !self.location_open
+                && !self.appearance_open)
+            {
+                ui.disable();
+            }
             #[cfg(target_os = "macos")]
             ui.add_space(26.0);
             self.render_tabs(ui);
@@ -236,17 +247,18 @@ impl eframe::App for FileManager {
         });
 
         // Sidebar
-        egui::SidePanel::left("sidebar")
-            .default_width(196.0)
-            .min_width(160.0)
-            .max_width(260.0)
-            .show(ctx, |ui| {
-                ui.set_enabled(
-                    self.operation.is_none()
-                        && !self.palette.open
-                        && !self.location_open
-                        && !self.appearance_open,
-                );
+        egui::Panel::left("sidebar")
+            .default_size(196.0)
+            .min_size(160.0)
+            .max_size(260.0)
+            .show(ui, |ui| {
+                if !(self.operation.is_none()
+                    && !self.palette.open
+                    && !self.location_open
+                    && !self.appearance_open)
+                {
+                    ui.disable();
+                }
                 if let Some(action) = render_sidebar(
                     ui,
                     &self.bookmarks,
@@ -259,7 +271,7 @@ impl eframe::App for FileManager {
 
         // Bottom details panel
         if self.appearance.show_status_bar {
-            egui::TopBottomPanel::bottom("bottom_panel").show(ctx, |ui| {
+            egui::Panel::bottom("bottom_panel").show(ui, |ui| {
                 if self.storage.open {
                     self.storage.render_status(ui);
                 } else {
@@ -274,17 +286,18 @@ impl eframe::App for FileManager {
         // Main content area
         egui::CentralPanel::default()
             .frame(
-                egui::Frame::central_panel(&ctx.style())
+                egui::Frame::central_panel(&ctx.global_style())
                     .fill(egui::Color32::from_rgb(7, 16, 24))
                     .inner_margin(14.0),
             )
-            .show(ctx, |ui| {
-                ui.set_enabled(
-                    self.operation.is_none()
-                        && !self.palette.open
-                        && !self.location_open
-                        && !self.appearance_open,
-                );
+            .show(ui, |ui| {
+                if !(self.operation.is_none()
+                    && !self.palette.open
+                    && !self.location_open
+                    && !self.appearance_open)
+                {
+                    ui.disable();
+                }
                 self.render_background(ui);
                 if self.storage.open {
                     if let Some(action) = self.storage.render(ui) {

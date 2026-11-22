@@ -12,7 +12,8 @@ fn card(ui: &mut Ui, entry: &FileEntry) -> Option<ViewAction> {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH - 8.0, HEIGHT), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(
-            egui::WidgetType::SelectableLabel,
+            egui::Role::Button,
+            response.enabled(),
             entry.selected,
             &entry.name,
         )
@@ -39,6 +40,7 @@ fn card(ui: &mut Ui, entry: &FileEntry) -> Option<ViewAction> {
                     colors::BORDER
                 },
             ),
+            egui::StrokeKind::Middle,
         );
         let bracket_color = if entry.selected || response.hovered() {
             colors::ELECTRIC_BLUE
@@ -67,16 +69,16 @@ fn card(ui: &mut Ui, entry: &FileEntry) -> Option<ViewAction> {
             egui::vec2(42.0, 42.0),
         );
         icons::paint(ui.painter(), icon_rect, icon, color);
-        let mut content = ui.child_ui(
-            egui::Rect::from_min_max(
-                rect.min + egui::vec2(10.0, 75.0),
-                rect.max - egui::vec2(10.0, 8.0),
-            ),
-            egui::Layout::top_down(egui::Align::Center),
+        let mut content = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(egui::Rect::from_min_max(
+                    rect.min + egui::vec2(10.0, 75.0),
+                    rect.max - egui::vec2(10.0, 8.0),
+                ))
+                .layout(egui::Layout::top_down(egui::Align::Center)),
         );
         content.add(
-            egui::Label::new(RichText::new(&entry.name).size(13.0).color(colors::TEXT))
-                .truncate(true),
+            egui::Label::new(RichText::new(&entry.name).size(13.0).color(colors::TEXT)).truncate(),
         );
         content.label(
             RichText::new(if entry.is_dir {
@@ -89,9 +91,13 @@ fn card(ui: &mut Ui, entry: &FileEntry) -> Option<ViewAction> {
         );
     }
     let mut toggled = false;
-    let mut selection_ui = ui.child_ui(
-        egui::Rect::from_min_size(rect.min + egui::vec2(8.0, 7.0), egui::vec2(22.0, 22.0)),
-        egui::Layout::top_down(egui::Align::Min),
+    let mut selection_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(egui::Rect::from_min_size(
+                rect.min + egui::vec2(8.0, 7.0),
+                egui::vec2(22.0, 22.0),
+            ))
+            .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     if entry.selected || response.hovered() {
         let mut selected = entry.selected;
@@ -124,7 +130,7 @@ pub fn render_grid_view(ui: &mut Ui, entries: &[FileEntry]) -> Vec<ViewAction> {
     let mut actions = Vec::new();
     let columns = ((ui.available_width() - 16.0) / (WIDTH)).floor().max(1.0) as usize;
     egui::ScrollArea::vertical()
-        .id_source("file_grid_scroll")
+        .id_salt("file_grid_scroll")
         .auto_shrink([false, false])
         .show_rows(ui, HEIGHT, entries.len().div_ceil(columns), |ui, rows| {
             for row in rows {
@@ -149,7 +155,7 @@ mod tests {
         let controls = crate::ui::ControlMap::default();
         ctx.data_mut(|data| {
             data.insert_temp(
-                egui::Id::new(crate::ui::HARNESS_CONTROLS_ID),
+                egui::Id::unique(crate::ui::HARNESS_CONTROLS_ID),
                 controls.clone(),
             )
         });
@@ -165,7 +171,7 @@ mod tests {
                 selected: false,
             })
             .collect();
-        let _ = ctx.run(
+        ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
@@ -173,12 +179,13 @@ mod tests {
                 )),
                 ..Default::default()
             },
-            |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
                     render_grid_view(ui, &entries);
                 });
             },
-        );
+        )
+        .drop_without_applying_deltas();
         let controls = controls.lock().unwrap();
         for n in 0..2 {
             let a = &controls[&format!("entry:file{n}")]["rect_points"];

@@ -208,7 +208,7 @@ impl TerminalPanel {
         }
         let mut open = self.open;
         egui::Window::new("Terminal")
-            .id(egui::Id::new("fyle_embedded_terminal"))
+            .id(egui::Id::unique("fyle_embedded_terminal"))
             .default_size(egui::vec2(1080.0, 680.0))
             .min_size(egui::vec2(760.0, 460.0))
             .resizable(true)
@@ -320,7 +320,7 @@ impl TerminalPanel {
                                     .small()
                                     .color(crate::theme::colors::MUTED),
                             )
-                            .truncate(true),
+                            .truncate(),
                         );
                         ui.add_space(4.0);
                     }
@@ -440,14 +440,14 @@ fn render_terminal_surface(
         egui::Color32::from_rgb(56, 76, 91)
     };
     let mut surface_clicked = false;
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(background)
         .stroke(egui::Stroke::new(
             if active { 1.4_f32 } else { 1.0_f32 },
             border,
         ))
-        .rounding(egui::Rounding::same(6.0))
-        .inner_margin(egui::Margin::same(8.0))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
@@ -483,8 +483,10 @@ fn render_terminal_surface(
                 }
             };
             let font_id = egui::FontId::new(appearance.terminal_font_size, font_family);
-            let cell_width = ctx.fonts(|fonts| fonts.glyph_width(&font_id, 'M')).max(1.0);
-            let cell_height = (ctx.fonts(|fonts| fonts.row_height(&font_id))
+            let cell_width = ctx
+                .fonts_mut(|fonts| fonts.glyph_width(&font_id, 'M'))
+                .max(1.0);
+            let cell_height = (ctx.fonts_mut(|fonts| fonts.row_height(&font_id))
                 * appearance.terminal_line_spacing)
                 .max(1.0);
             let available_height = (ui.available_height().min(pane_height - 45.0)).max(60.0);
@@ -571,7 +573,12 @@ fn render_terminal_surface(
                     egui::Rect::from_min_size(position, egui::vec2(cell_width, cell_height));
                 match appearance.terminal_cursor {
                     fyle::appearance::TerminalCursor::Block => {
-                        painter.rect_stroke(cursor_rect, 0.0, egui::Stroke::new(1.4_f32, accent));
+                        painter.rect_stroke(
+                            cursor_rect,
+                            0.0,
+                            egui::Stroke::new(1.4_f32, accent),
+                            egui::StrokeKind::Middle,
+                        );
                     }
                     fyle::appearance::TerminalCursor::Bar => {
                         painter.rect_filled(
@@ -603,9 +610,7 @@ fn render_terminal_surface(
                         }
                         Event::Copy => {
                             if let Some(selection) = tab.selection {
-                                ctx.output_mut(|output| {
-                                    output.copied_text = selection_text(&snapshot, selection);
-                                });
+                                ctx.copy_text(selection_text(&snapshot, selection));
                             }
                         }
                         Event::Key {
@@ -614,8 +619,13 @@ fn render_terminal_surface(
                             modifiers,
                             ..
                         } => bytes.extend_from_slice(&encode_key(key, modifiers)),
-                        Event::Scroll(delta) => {
-                            scroll_lines -= (delta.y / cell_height).round() as i32;
+                        Event::MouseWheel { unit, delta, .. } => {
+                            let points = match unit {
+                                egui::MouseWheelUnit::Point => delta.y,
+                                egui::MouseWheelUnit::Line => delta.y * cell_height,
+                                egui::MouseWheelUnit::Page => delta.y * cell_height * 10.0,
+                            };
+                            scroll_lines -= (points / cell_height).round() as i32;
                         }
                         _ => {}
                     }

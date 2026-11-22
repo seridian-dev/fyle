@@ -136,11 +136,11 @@ impl FileManager {
         let mut target = None;
         let mut close = false;
         egui::Window::new("Jump · Ctrl+P")
-            .id(egui::Id::new("jump_palette"))
+            .id(egui::Id::unique("jump_palette"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_TOP, [0.0, 110.0])
-            .default_width((ctx.screen_rect().width() - 48.0).min(560.0))
+            .default_width((ctx.content_rect().width() - 48.0).min(560.0))
             .show(ctx, |ui| {
                 ui.label("Find here, jump to a bookmark, or type > for commands");
                 let response = ui.add(
@@ -287,7 +287,7 @@ impl FileManager {
         // Use a fresh egui area id so existing installations with the older,
         // larger Peek rectangle pick up this more compact default once.
         egui::Window::new("quick_look_preview_compact")
-            .id(egui::Id::new("quick_look_preview_compact"))
+            .id(egui::Id::unique("quick_look_preview_compact"))
             .title_bar(false)
             .collapsible(false)
             .resizable(true)
@@ -362,11 +362,15 @@ impl FileManager {
                             ui.label("Empty text file");
                         }
                         egui::ScrollArea::both()
-                            .id_source(("peek_scroll", &self.preview_path))
+                            .id_salt(("peek_scroll", &self.preview_path))
                             .show(ui, |ui| {
                                 ui.add(
                                     egui::Label::new(RichText::new(text).monospace())
-                                        .wrap(self.preview_wrap)
+                                        .wrap_mode(if self.preview_wrap {
+                                            egui::TextWrapMode::Wrap
+                                        } else {
+                                            egui::TextWrapMode::Extend
+                                        })
                                         .selectable(true),
                                 );
                             });

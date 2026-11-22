@@ -13,6 +13,8 @@ pub(super) struct Automation {
     pending: Option<Request>,
     capture_state: Option<Value>,
     image: Option<std::sync::Arc<egui::ColorImage>>,
+    /// Filled by the renderer callback of a screenshot request.
+    shot: std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<egui::ColorImage>>>>,
     close_after: Option<Instant>,
     capture_started: Option<Instant>,
 }
@@ -28,7 +30,7 @@ impl FileManager {
         let server = Server::start(root, move || wakeup.request_repaint())?;
         ctx.data_mut(|data| {
             data.insert_temp(
-                egui::Id::new(crate::ui::HARNESS_CONTROLS_ID),
+                egui::Id::unique(crate::ui::HARNESS_CONTROLS_ID),
                 crate::ui::ControlMap::default(),
             )
         });
@@ -40,6 +42,7 @@ impl FileManager {
             pending: None,
             capture_state: None,
             image: None,
+            shot: Default::default(),
             close_after: None,
             capture_started: None,
         });
@@ -48,7 +51,7 @@ impl FileManager {
     fn describe_gui(&self, ctx: &egui::Context, offset: usize, limit: usize) -> Value {
         let controls = ctx
             .data(|data| {
-                data.get_temp::<crate::ui::ControlMap>(egui::Id::new(
+                data.get_temp::<crate::ui::ControlMap>(egui::Id::unique(
                     crate::ui::HARNESS_CONTROLS_ID,
                 ))
             })
@@ -64,7 +67,7 @@ impl FileManager {
         let entries: Vec<_> = self.entries.iter().skip(offset).take(limit.min(200)).map(|entry| json!({
             "name":entry.name, "path":entry.path.to_string_lossy(), "is_dir":entry.is_dir, "size":entry.size, "selected":entry.selected,
         })).collect();
-        let rect = ctx.screen_rect();
+        let rect = ctx.content_rect();
         let audio = self.audio_preview.status();
         json!({
             "schema_version":1, "version":env!("CARGO_PKG_VERSION"), "revision":fyle::diagnostics::revision(),
@@ -100,13 +103,7 @@ impl FileManager {
         input
             .events
             .retain(|event| !matches!(event, egui::Event::WindowFocused(_)));
-        for event in &input.events {
-            if let egui::Event::Screenshot { image, .. } = event {
-                automation.image = Some(image.clone());
-            } else {
-                automation.epoch = automation.epoch.wrapping_add(1);
-            }
-        }
+        automation.epoch = automation.epoch.wrapping_add(input.events.len() as u64);
         self.poll_directory();
         self.poll_operation();
         self.poll_preview();
@@ -137,7 +134,7 @@ impl FileManager {
             }
         }
         if let Some(controls) = ctx.data(|data| {
-            data.get_temp::<crate::ui::ControlMap>(egui::Id::new(crate::ui::HARNESS_CONTROLS_ID))
+            data.get_temp::<crate::ui::ControlMap>(egui::Id::unique(crate::ui::HARNESS_CONTROLS_ID))
         }) {
             controls
                 .lock()
@@ -312,7 +309,7 @@ impl FileManager {
                 let y = command["y"].as_f64().context("Missing y")? as f32 / scale;
                 let position = egui::pos2(x, y);
                 anyhow::ensure!(
-                    x.is_finite() && y.is_finite() && ctx.screen_rect().contains(position),
+                    x.is_finite() && y.is_finite() && ctx.content_rect().contains(position),
                     "Coordinates are outside this app viewport"
                 );
                 input.events.push(egui::Event::PointerMoved(position));
@@ -322,9 +319,13 @@ impl FileManager {
                         dy.is_finite() && dy.abs() <= 10000.0,
                         "Invalid scroll distance"
                     );
-                    input
-                        .events
-                        .push(egui::Event::Scroll(egui::vec2(0.0, dy / scale)));
+                    input.events.push(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, dy / scale),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::default(),
+                    });
                 } else {
                     let button = match command["button"].as_str().unwrap_or("left") {
                         "right" => egui::PointerButton::Secondary,
@@ -363,7 +364,6 @@ impl FileManager {
                 }
                 let key = egui::Key::from_name(parts.last().copied().unwrap_or(""))
                     .context("Unknown key name")?;
-                input.modifiers = modifiers;
                 for pressed in [true, false] {
                     input.events.push(egui::Event::Key {
                         key,
@@ -410,8 +410,20 @@ impl FileManager {
                     automation.capture_state = None;
                     automation.capture_started = None;
                     automation.image = None;
+                    automation
+                        .shot
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take();
                     self.automation = Some(automation);
                     return;
+                }
+                if automation.image.is_none() {
+                    automation.image = automation
+                        .shot
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take();
                 }
                 if automation.image.is_some() && automation.capture_state.is_some() {
                     let image = automation.image.take().expect("image checked");
@@ -440,7 +452,10 @@ impl FileManager {
                         automation.image = None;
                         automation.capture_state = Some(state);
                         automation.capture_started = Some(Instant::now());
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot);
+                        let shot = automation.shot.clone();
+                        ctx.request_screenshot(move |image| {
+                            *shot.lock().unwrap_or_else(|error| error.into_inner()) = Some(image);
+                        });
                     }
                     automation.pending = Some(request);
                     ctx.request_repaint_after(Duration::from_millis(50));

@@ -111,7 +111,7 @@ impl FileManager {
         let mut new = false;
         let mut open_storage = false;
         egui::ScrollArea::horizontal()
-            .id_source("workspace_tabs")
+            .id_salt("workspace_tabs")
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;

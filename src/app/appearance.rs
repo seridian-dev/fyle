@@ -49,18 +49,18 @@ impl FileManager {
         let mut close = false;
         egui::Window::new("Fyle Preferences")
             .title_bar(false)
-            .frame(egui::Frame::none())
+            .frame(egui::Frame::NONE)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .default_size(egui::vec2(760.0, 560.0))
             .max_size(egui::vec2(900.0, 680.0))
             .show(ctx, |ui| {
-                egui::Frame::none()
+                egui::Frame::NONE
                     .fill(egui::Color32::from_rgb(18, 22, 34))
                     .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(42, 68, 82)))
-                    .rounding(egui::Rounding::same(12.0))
-                    .inner_margin(egui::Margin::same(0.0))
+                    .corner_radius(egui::CornerRadius::same(12))
+                    .inner_margin(egui::Margin::same(0))
                     .show(ui, |ui| {
                         ui.set_min_size(egui::vec2(700.0, 520.0));
                         ui.vertical(|ui| {
@@ -122,7 +122,7 @@ impl FileManager {
                                             } else {
                                                 egui::Color32::TRANSPARENT
                                             })
-                                            .rounding(egui::Rounding::same(7.0));
+                                            .corner_radius(egui::CornerRadius::same(7));
                                             let response = ui.add_sized(
                                                 egui::vec2(158.0, 52.0),
                                                 button,
@@ -211,7 +211,7 @@ impl FileManager {
                                                 ui.add_space(14.0);
                                                 preference_group(ui, "TYPOGRAPHY");
                                                 preference_row(ui, "Font family", |ui| {
-                                                    egui::ComboBox::from_id_source("terminal_font")
+                                                    egui::ComboBox::from_id_salt("terminal_font")
                                                         .width(290.0)
                                                         .selected_text(match self.appearance.terminal_font {
                                                             fyle::appearance::TerminalFont::JetBrainsMonoNerd => "JetBrains Mono Nerd Font",
@@ -230,7 +230,7 @@ impl FileManager {
                                                 });
                                                 preference_group(ui, "COLOR AND CURSOR");
                                                 preference_row(ui, "Color theme", |ui| {
-                                                    egui::ComboBox::from_id_source("terminal_theme")
+                                                    egui::ComboBox::from_id_salt("terminal_theme")
                                                         .width(290.0)
                                                         .selected_text(match self.appearance.terminal_theme {
                                                             fyle::appearance::TerminalTheme::FyleMidnight => "Fyle Midnight",
@@ -244,7 +244,7 @@ impl FileManager {
                                                         });
                                                 });
                                                 preference_row(ui, "Cursor", |ui| {
-                                                    egui::ComboBox::from_id_source("terminal_cursor")
+                                                    egui::ComboBox::from_id_salt("terminal_cursor")
                                                         .width(290.0)
                                                         .selected_text(match self.appearance.terminal_cursor {
                                                             fyle::appearance::TerminalCursor::Block => "Block",

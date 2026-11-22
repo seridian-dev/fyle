@@ -49,7 +49,7 @@ URIs ignored) and Windows `CF_HDROP` blobs (wide or ANSI lists; truncated
 payloads yield only their complete leading entries), reduces parsed paths to
 a `DropIntent` against the destination (self and descendant targets, plus
 duplicates, are filtered), and builds outgoing `text/uri-list`/`CF_HDROP`
-payloads with an item count. eframe 0.27 delivers OS drops as decoded
+payloads with an item count. eframe 0.37 delivers OS drops as decoded
 `DroppedFile` paths and has no API to start a native drag, so drag-out payload
 construction is the shim surface for a future NSDraggingSession/OLE/XDND
 adapter; no native drag initiation exists today.

@@ -144,7 +144,7 @@ impl Review {
         }
         let mut open = true;
         egui::Window::new("F Y L E   //   CODE REVIEW")
-            .id(egui::Id::new("fyle_git_review"))
+            .id(egui::Id::unique("fyle_git_review"))
             .default_size([980.0, 650.0])
             .min_size([650.0, 400.0])
             .resizable(true)
@@ -208,7 +208,7 @@ impl Review {
                             let changes = snapshot.changes.clone();
                             let mut clicked_path = None;
                             egui::ScrollArea::vertical()
-                                .id_source("git_review_files")
+                                .id_salt("git_review_files")
                                 .show(list, |ui| {
                                     for (index, change) in changes.iter().enumerate() {
                                         let selected = self.selected.as_ref() == Some(&change.path);
@@ -273,7 +273,7 @@ impl Review {
                     } else if let Some(diff) = &self.diff {
                         let lines: Vec<&str> = diff.text.lines().collect();
                         egui::ScrollArea::both()
-                            .id_source("git_review_diff")
+                            .id_salt("git_review_diff")
                             .show_rows(diff_ui, 18.0, lines.len(), |ui, rows| {
                                 for (row, line) in lines[rows.clone()].iter().enumerate() {
                                     let color = if line.starts_with('+') {
@@ -295,7 +295,7 @@ impl Review {
                                             egui::Label::new(
                                                 RichText::new(*line).monospace().color(color),
                                             )
-                                            .wrap(false),
+                                            .wrap_mode(egui::TextWrapMode::Extend),
                                         );
                                     });
                                 }

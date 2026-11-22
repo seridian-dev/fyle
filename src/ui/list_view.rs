@@ -40,8 +40,7 @@ fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
 fn metadata(ui: &mut Ui, width: f32, text: String) {
     cell(ui, width, |ui| {
         ui.add(
-            egui::Label::new(RichText::new(text).color(egui::Color32::from_gray(175)))
-                .truncate(true),
+            egui::Label::new(RichText::new(text).color(egui::Color32::from_gray(175))).truncate(),
         );
     });
 }
@@ -91,7 +90,7 @@ pub fn render_list_view(
     });
     ui.separator();
     egui::ScrollArea::vertical()
-        .id_source("file_list_scroll")
+        .id_salt("file_list_scroll")
         .auto_shrink([false, false])
         .show_rows(ui, 32.0, entries.len(), |ui, rows| {
             for index in rows {
@@ -99,10 +98,15 @@ pub fn render_list_view(
                 #[cfg(test)]
                 crate::ui::RENDERED_ENTRIES.with(|count| count.set(count.get() + 1));
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 32.0), Sense::hover());
-                let row = ui.interact(rect, ui.id().with(("file", &entry.path)), Sense::click());
+                let row = ui.interact(
+                    rect,
+                    ui.scope_id().with(("file", &entry.path)),
+                    Sense::click(),
+                );
                 row.widget_info(|| {
                     egui::WidgetInfo::selected(
-                        egui::WidgetType::SelectableLabel,
+                        egui::Role::Button,
+                        row.enabled(),
                         entry.selected,
                         &entry.name,
                     )
@@ -118,7 +122,7 @@ pub fn render_list_view(
                 };
                 ui.painter().rect_filled(rect, 4.0, fill);
                 let mut toggled = false;
-                ui.allocate_ui_at_rect(rect, |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.horizontal(|ui| {
                         cell(ui, 24.0, |ui| {
@@ -138,7 +142,7 @@ pub fn render_list_view(
                                         colors::TEXT
                                     },
                                 ))
-                                .truncate(true),
+                                .truncate(),
                             )
                             .on_hover_text(&entry.name);
                         });
@@ -190,8 +194,8 @@ mod layout_tests {
     fn cells_reserve_width_even_for_short_labels() {
         let ctx = eframe::egui::Context::default();
         let mut starts = Vec::new();
-        let _ = ctx.run(Default::default(), |ctx| {
-            eframe::egui::CentralPanel::default().show(ctx, |ui| {
+        ctx.run_ui(Default::default(), |ui| {
+            eframe::egui::CentralPanel::default().show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     for width in [24.0, 300.0, 70.0] {
@@ -202,7 +206,8 @@ mod layout_tests {
                     }
                 });
             });
-        });
+        })
+        .drop_without_applying_deltas();
         assert!((starts[1] - starts[0] - 24.0).abs() < 1.0);
         assert!((starts[2] - starts[1] - 300.0).abs() < 1.0);
     }

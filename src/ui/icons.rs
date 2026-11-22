@@ -53,6 +53,7 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             Rect::from_min_max(point(x, y), point(x + w, y + h)),
             2.0,
             stroke,
+            egui::StrokeKind::Middle,
         );
     };
     match icon {

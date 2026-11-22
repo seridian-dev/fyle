@@ -46,7 +46,7 @@ fn button(
     let width = if label.is_empty() {
         32.0
     } else {
-        ui.fonts(|fonts| {
+        ui.fonts_mut(|fonts| {
             fonts
                 .layout_no_wrap(label.into(), egui::FontId::monospace(12.0), colors::TEXT)
                 .size()
@@ -56,7 +56,8 @@ fn button(
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 32.0), egui::Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::selected(
-            egui::WidgetType::Button,
+            egui::Role::Button,
+            response.enabled(),
             selected,
             if label.is_empty() { id } else { label },
         )
@@ -70,8 +71,12 @@ fn button(
     };
     ui.painter().rect_filled(rect, 2.0, fill);
     if response.hovered() || selected {
-        ui.painter()
-            .rect_stroke(rect, 2.0, egui::Stroke::new(1.0_f32, colors::ELECTRIC_BLUE));
+        ui.painter().rect_stroke(
+            rect,
+            2.0,
+            egui::Stroke::new(1.0_f32, colors::ELECTRIC_BLUE),
+            egui::StrokeKind::Middle,
+        );
     }
     let color = if response.enabled() {
         if selected {
@@ -226,7 +231,7 @@ pub fn render_toolbar(
         let width = (ui.available_width() - 250.0).clamp(90.0, 380.0);
         let response = ui.add(
             egui::TextEdit::singleline(search_query)
-                .id(egui::Id::new("file_search"))
+                .id(egui::Id::unique("file_search"))
                 .hint_text("Filter files · Ctrl+F")
                 .desired_width(width)
                 .margin(Vec2::new(10.0, 7.0)),
@@ -279,15 +284,15 @@ pub fn render_toolbar(
             *more_open = !*more_open;
         }
         if *more_open {
-            let popup = egui::Area::new(egui::Id::new("toolbar_more_popup"))
+            let popup = egui::Area::new(egui::Id::unique("toolbar_more_popup"))
                 .fixed_pos(more_rect.right_bottom() - egui::vec2(196.0, 0.0))
                 .constrain(true)
                 .order(egui::Order::Foreground)
                 .show(ui.ctx(), |ui| {
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .fill(colors::DEEP_CHARCOAL)
                         .stroke(egui::Stroke::new(1.0_f32, colors::ELECTRIC_BLUE))
-                        .inner_margin(egui::Margin::same(5.0))
+                        .inner_margin(egui::Margin::same(5))
                         .show(ui, |ui| {
                             ui.set_width(186.0);
                             for (id, label, icon, value) in [
@@ -339,9 +344,9 @@ pub fn render_bulk_operations(ui: &mut Ui, selected_count: usize) -> Option<Bulk
         return None;
     }
     let mut action = None;
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(colors::DARK_SLATE)
-        .rounding(8.0)
+        .corner_radius(8.0)
         .inner_margin(6.0)
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -411,17 +416,18 @@ mod accessibility_tests {
     fn focused_vector_controls_have_accessibility_nodes() {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
-        let output = ctx.run(Default::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let output = ctx.run_ui(Default::default(), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 button(ui, "test_back", "Back", Some(Icon::Back), false).request_focus();
             });
         });
-        let update = output.platform_output.accesskit_update.unwrap();
+        let update = output.platform_output.accesskit_update.clone().unwrap();
+        output.drop_without_applying_deltas();
         assert!(
             update
                 .nodes
                 .iter()
-                .any(|(id, node)| *id == update.focus && node.name() == Some("Back")),
+                .any(|(id, node)| *id == update.focus && node.label() == Some("Back")),
             "Focused custom control must appear in the accessibility tree"
         );
     }

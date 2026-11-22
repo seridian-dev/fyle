@@ -91,7 +91,7 @@ fn main() -> Result<(), eframe::Error> {
                     app.harness_error(error.to_string());
                 }
             }
-            Box::new(app)
+            Ok(Box::new(app))
         }),
     );
     if let Err(error) = &result {

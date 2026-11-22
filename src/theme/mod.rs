@@ -32,9 +32,9 @@ pub fn setup_cyberpunk_theme(ctx: &egui::Context) {
     visuals.window_fill = Color32::from_rgba_unmultiplied(18, 23, 43, 236);
     visuals.window_stroke = Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(0, 212, 255, 120));
     visuals.window_shadow = egui::epaint::Shadow {
-        offset: egui::vec2(0.0, 10.0),
-        blur: 26.0,
-        spread: 0.0,
+        offset: [0, 10],
+        blur: 26,
+        spread: 0,
         color: Color32::from_rgba_unmultiplied(0, 0, 0, 140),
     };
 
@@ -51,24 +51,24 @@ pub fn setup_cyberpunk_theme(ctx: &egui::Context) {
     visuals.error_fg_color = colors::CRIMSON;
     visuals.warn_fg_color = colors::AMBER;
 
-    visuals.window_rounding = egui::Rounding::same(8.0);
+    visuals.window_corner_radius = egui::CornerRadius::same(8);
     for widget in [
         &mut visuals.widgets.inactive,
         &mut visuals.widgets.hovered,
         &mut visuals.widgets.active,
         &mut visuals.widgets.open,
     ] {
-        widget.rounding = egui::Rounding::same(2.0);
+        widget.corner_radius = egui::CornerRadius::same(2);
         widget.fg_stroke.color = colors::TEXT;
     }
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, colors::BORDER);
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, colors::BORDER);
     ctx.set_visuals(visuals);
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
     style.spacing.item_spacing = egui::vec2(8.0, 6.0);
     style.spacing.button_padding = egui::vec2(10.0, 6.0);
     style.spacing.interact_size.y = 30.0;
-    style.spacing.window_margin = egui::Margin::same(16.0);
+    style.spacing.window_margin = egui::Margin::same(16);
     style
         .text_styles
         .insert(egui::TextStyle::Body, egui::FontId::proportional(14.0));
@@ -81,7 +81,7 @@ pub fn setup_cyberpunk_theme(ctx: &egui::Context) {
     style
         .text_styles
         .insert(egui::TextStyle::Heading, egui::FontId::monospace(21.0));
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 /// Get the appropriate color for a file entry name.
@@ -118,7 +118,7 @@ pub fn get_selection_stroke_color(selected: bool) -> Color32 {
 pub fn apply_appearance(ctx: &egui::Context, settings: &fyle::appearance::Appearance) {
     setup_cyberpunk_theme(ctx);
     ctx.set_zoom_factor(settings.scale);
-    let mut style = (*ctx.style()).clone();
+    let mut style = (*ctx.global_style()).clone();
     let accent = Color32::from_rgb(
         settings.highlight[0],
         settings.highlight[1],
@@ -128,7 +128,7 @@ pub fn apply_appearance(ctx: &egui::Context, settings: &fyle::appearance::Appear
     style.visuals.selection.stroke = Stroke::new(1.0_f32, accent);
     style.visuals.widgets.active.bg_stroke = Stroke::new(1.0_f32, accent);
     style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, accent);
-    ctx.set_style(style);
+    ctx.set_global_style(style);
 }
 
 #[cfg(test)]
