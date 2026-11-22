@@ -5,7 +5,7 @@
 use crate::theme::colors;
 use eframe::egui::{self, RichText};
 use fyle::account::organizations::{fetch_organizations, select, Selection};
-use fyle::account::view::{view_model, UPGRADE_URL};
+use fyle::account::view::view_model;
 use fyle::account::{fetch_files_me, AccountError, AccountState};
 use fyle::auth::config::{self, AuthConfig};
 use fyle::auth::discovery::fetch_discovery;
@@ -33,7 +33,8 @@ enum Action {
     SignIn,
     Refresh,
     SignOut,
-    Upgrade,
+    /// Open the upgrade page for the organization on the upsell card.
+    Upgrade(String),
     /// Forget the saved organization and show the picker again.
     Switch,
     /// Save this organization as the choice and load its usage.
@@ -138,7 +139,7 @@ impl AccountPanel {
                     ui.label(RichText::new(card.title).strong());
                     ui.label(card.body.as_str());
                     if ui.button(card.button).clicked() {
-                        action = Some(Action::Upgrade);
+                        action = Some(Action::Upgrade(card.url.clone()));
                     }
                 }
                 for row in &view.picker {
@@ -194,8 +195,8 @@ impl AccountPanel {
     fn run(&mut self, action: Action) {
         self.notice = None;
         match action {
-            Action::Upgrade => {
-                if webbrowser::open(UPGRADE_URL).is_err() {
+            Action::Upgrade(url) => {
+                if webbrowser::open(&url).is_err() {
                     self.notice = Some("Could not open your browser.".to_owned());
                 }
             }

@@ -1,6 +1,8 @@
 //! Pure view model for the Account panel. Headless: the GUI only renders these values.
 
+use super::organizations::Organization;
 use super::{upsell_reason, usage_fraction, AccountState, UpsellReason};
+use crate::auth::authorize_url::encode_component;
 
 /// Upgrade destination opened from the upsell card.
 pub const UPGRADE_URL: &str = "https://files.seridian.dev/upgrade?source=fyle";
@@ -17,6 +19,8 @@ pub struct UpsellCard {
     pub title: &'static str,
     pub body: String,
     pub button: &'static str,
+    /// Upgrade page for the organization. Owners buy there; others are told to ask.
+    pub url: String,
 }
 
 /// One organization row in the picker.
@@ -117,7 +121,8 @@ pub fn view_model(state: &AccountState) -> AccountView {
                 fraction: usage_fraction(*used, *limit),
                 text: format!("{} of {} used", format_bytes(*used), format_bytes(*limit)),
             });
-            view.upsell = upsell_reason(state).map(|reason| upsell_card(reason, *used, *limit));
+            view.upsell =
+                upsell_reason(state).map(|reason| upsell_card(reason, *used, *limit, organization));
             view.show_refresh = true;
             view.show_switch = true;
             view.show_sign_out = true;
@@ -126,7 +131,21 @@ pub fn view_model(state: &AccountState) -> AccountView {
     view
 }
 
-fn upsell_card(reason: UpsellReason, used: u64, limit: u64) -> UpsellCard {
+/// Upgrade page for one organization. The slug is percent-encoded.
+#[must_use]
+pub fn upgrade_url(organization_slug: &str) -> String {
+    format!("{UPGRADE_URL}&org={}", encode_component(organization_slug))
+}
+
+/// Only the owner can buy, so other members get the same page with a request to ask the owner.
+const ASK_OWNER: &str = "Ask your organization owner to upgrade.";
+
+fn upsell_card(
+    reason: UpsellReason,
+    used: u64,
+    limit: u64,
+    organization: &Organization,
+) -> UpsellCard {
     let body = match reason {
         UpsellReason::NearLimit => {
             let percent = u128::from(used).saturating_mul(100);
@@ -136,10 +155,17 @@ fn upsell_card(reason: UpsellReason, used: u64, limit: u64) -> UpsellCard {
         UpsellReason::OverLimit => "Your storage is full.".to_owned(),
         UpsellReason::FreePlan => "Sync your files across your devices.".to_owned(),
     };
+    let owner = organization.is_owner();
+    let body = if owner {
+        body
+    } else {
+        format!("{body} {ASK_OWNER}")
+    };
     UpsellCard {
         title: "Sync with Seridian Files",
         body,
-        button: "Upgrade",
+        button: if owner { "Upgrade" } else { "View plans" },
+        url: upgrade_url(&organization.slug),
     }
 }
 
@@ -320,6 +346,72 @@ mod tests {
             assert!(!view.show_switch);
             assert_eq!(view.organization, None);
         }
+    }
+
+    fn signed_in_with_role(role: &str, slug: &str, used: u64, limit: u64) -> AccountState {
+        AccountState::SignedIn {
+            email: None,
+            organization: Organization {
+                id: "org_1".to_owned(),
+                name: "Acme".to_owned(),
+                slug: slug.to_owned(),
+                role: role.to_owned(),
+            },
+            plan: "free".to_owned(),
+            used,
+            limit,
+            can_upgrade: true,
+        }
+    }
+
+    const ASK_OWNER: &str = "Ask your organization owner to upgrade.";
+    const ACME_LINK: &str = "https://files.seridian.dev/upgrade?source=fyle&org=acme";
+
+    #[test]
+    fn owner_gets_an_upgrade_button_for_the_organization_link() {
+        let card = view_model(&signed_in_with_role("owner", "acme", GB, 15 * GB))
+            .upsell
+            .expect("upsell");
+        assert_eq!(card.button, "Upgrade");
+        assert_eq!(card.url, ACME_LINK);
+        assert!(!card.body.contains(ASK_OWNER), "{}", card.body);
+    }
+
+    #[test]
+    fn non_owner_is_asked_to_ask_the_owner_and_still_gets_the_same_link() {
+        let card = view_model(&signed_in_with_role("member", "acme", GB, 15 * GB))
+            .upsell
+            .expect("upsell");
+        assert!(card.body.contains(ASK_OWNER), "{}", card.body);
+        assert_eq!(card.button, "View plans");
+        assert_eq!(card.url, ACME_LINK);
+    }
+
+    #[test]
+    fn non_owner_card_keeps_the_reason_and_adds_the_owner_hint() {
+        let card = view_model(&signed_in_with_role("member", "acme", 85, 100))
+            .upsell
+            .expect("upsell");
+        assert!(card.body.contains("85%"), "{}", card.body);
+        assert!(card.body.contains(ASK_OWNER), "{}", card.body);
+    }
+
+    #[test]
+    fn owner_role_is_recognised_regardless_of_case() {
+        let card = view_model(&signed_in_with_role("OWNER", "acme", GB, 15 * GB))
+            .upsell
+            .expect("upsell");
+        assert_eq!(card.button, "Upgrade");
+        assert!(!card.body.contains(ASK_OWNER));
+    }
+
+    #[test]
+    fn the_organization_slug_is_percent_encoded_in_the_link() {
+        assert_eq!(upgrade_url("acme"), ACME_LINK);
+        assert_eq!(
+            upgrade_url("beta labs"),
+            "https://files.seridian.dev/upgrade?source=fyle&org=beta%20labs"
+        );
     }
 
     #[test]
