@@ -1,12 +1,77 @@
-# Fyle
+<p align="center">
+  <img src=".github/social-preview.png" alt="Fyle, an open-source file manager written in Rust, shown beside its main window" width="720">
+</p>
 
-[![CI](https://github.com/seridian-dev/fyle/actions/workflows/ci.yml/badge.svg)](https://github.com/seridian-dev/fyle/actions/workflows/ci.yml)
+<h1 align="center">Fyle: open-source file manager in Rust</h1>
 
-A [Seridian](https://github.com/seridian-dev) open-source project.
+<p align="center">
+  A fast, safe desktop file manager for Linux, macOS and Windows. Browse, search, preview,
+  edit, archive and clean up local files. No account, no cloud, no telemetry.
+</p>
 
-An MIT-licensed Rust file manager with a cyberpunk control-console interface. Browse,
-filter, sort, bookmark, copy, move, archive, rename and delete local files.
-Free to use, modify and share. No account or hosted service required.
+<p align="center">
+  <a href="https://github.com/seridian-dev/fyle/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/seridian-dev/fyle?color=2fe3d0&labelColor=081525"></a>
+  <a href="https://github.com/seridian-dev/fyle/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/seridian-dev/fyle/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2fe3d0?labelColor=081525"></a>
+  <img alt="Platforms: Linux, macOS, Windows" src="https://img.shields.io/badge/platform-linux%20%7C%20macOS%20%7C%20windows-2fe3d0?labelColor=081525">
+</p>
+
+Most file managers either hide what they are about to do or lean on a hosted service.
+Fyle is a small native app that keeps your files local and tells you plainly what it
+is doing: deletes go to Trash, copies never overwrite, and archives extract into a new
+folder.
+
+![Fyle's main window listing a project folder, with quick access, lenses and tabs](docs/images/fyle-window.png)
+
+## Features
+
+- Tabs, breadcrumbs, list and grid views, hidden-file and sort controls
+- **Jump** (`Ctrl+P`) fuzzy-finds files, folders, bookmarks and commands
+- **Lenses** filter by name, `ext:`, `kind:` and `size:` with no background index
+- **Peek** (`Space`) previews text, source and images without running anything
+- Built-in syntax-colored editor with atomic saves and a read-only Git **Review**
+- Copy, move, rename and delete with explicit collision errors; Trash, never permanent delete
+- ZIP and 7z creation, safe extraction of ZIP, 7z, RAR and TAR archives
+- Storage Explorer for folder sizes and a terminal workspace
+- Developer CLI (`fyle-cli`) for diagnostics, logs and an agent GUI harness
+
+## Install
+
+Download a build for your system from the
+[latest release](https://github.com/seridian-dev/fyle/releases/latest) and check it
+against `SHA256SUMS`. From source (Rust, Bash and Python 3 required):
+
+```sh
+git clone https://github.com/seridian-dev/fyle && cd fyle
+cargo build --release          # binaries land in target/release
+./install.sh                   # Linux/macOS user install with updates
+```
+
+## Usage
+
+```sh
+fyle                           # open the home folder
+fyle /path/to/folder           # open a folder
+fyle /path/to/file.rs          # open a file in the editor
+fyle 'file:///path/with%20spaces'
+fyle-cli doctor                # check the environment
+```
+
+## FAQ
+
+**Is Fyle free?** Yes. It is MIT-licensed with no account and no hosted service.
+
+**Which systems does it run on?** Linux (X11 and Wayland), macOS and Windows.
+
+**Can it delete files permanently?** Not by default. If Trash fails, Fyle reports the
+error instead of falling back to permanent deletion.
+
+**Does it send data anywhere?** No telemetry is uploaded. Crash reports stay local.
+
+**How do I report a bug or contribute?** See [CONTRIBUTING.md](CONTRIBUTING.md) and open an
+[issue](https://github.com/seridian-dev/fyle/issues).
+
+---
 
 ## Browsing and editing workspace (0.10)
 
@@ -300,3 +365,7 @@ Bookmarks retain their legacy location: the OS config directory followed by
 ## License
 
 [MIT](LICENSE). The bundled Feather font retains its [upstream license](assets/fonts/LICENSE.feather).
+
+---
+
+Made by [Seridian](https://seridian.dev?utm_source=fyle&utm_medium=readme), part of a family of privacy-first tools.
