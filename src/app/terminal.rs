@@ -772,14 +772,18 @@ fn external_terminal_command(
     }
 }
 
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn launch_external_terminal(_directory: &std::path::Path) -> anyhow::Result<&'static str> {
+    anyhow::bail!("Foot/cmux integration is not supported on this platform")
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn launch_external_terminal(directory: &std::path::Path) -> anyhow::Result<&'static str> {
     anyhow::ensure!(directory.is_dir(), "Terminal location is not a directory");
     #[cfg(target_os = "macos")]
     let (terminal, name) = (ExternalTerminal::Cmux, "cmux");
     #[cfg(target_os = "linux")]
     let (terminal, name) = (ExternalTerminal::Foot, "Foot");
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    anyhow::bail!("Foot/cmux integration is not supported on this platform");
     let executable = find_executable(name);
     anyhow::ensure!(
         executable.is_some(),
