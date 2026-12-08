@@ -14,7 +14,8 @@ const HELP: &str = "Fyle developer tools
   fyle-cli debug paths                     locate local logs and updater data
   fyle-cli update [--check | --status | --rollback | --enable-auto | --disable-auto]
   fyle-cli storage scan PATH              folder sizes as JSON (apparent bytes; no symlinks)
-Nothing is uploaded automatically. Update commands require an installed launcher.";
+Nothing is uploaded automatically. Update commands require an installed launcher.
+by Seridian · seridian.dev";
 
 fn main() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -105,7 +106,8 @@ fn logs(store: &DiagnosticsStore, args: &[OsString]) -> Result<()> {
                     .next()
                     .and_then(|arg| arg.to_str())
                     .context("--tail needs a line count")?
-                    .parse::<usize>()?;
+                    .parse::<usize>()
+                    .map_err(|_| anyhow::anyhow!("--tail needs a whole number from 1 to 1000"))?;
                 anyhow::ensure!(
                     (1..=1000).contains(&lines),
                     "--tail must be between 1 and 1000"

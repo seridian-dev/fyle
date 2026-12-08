@@ -11,11 +11,11 @@ TARGET_ARCH="$2"
 case "$TARGET_ARCH" in
     x86_64)
         DEPLOY_ARCH=x86_64
-        DEPLOY_SHA256=8aea8da0f7f7039d2a2cecb14657d752a222a5e1d3825caeef186c82f751cdd1
+        DEPLOY_SHA256=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
         ;;
     aarch64)
         DEPLOY_ARCH=aarch64
-        DEPLOY_SHA256=5c1fddf96066891e829831cac0d84424690f3b22846c7f8f1bb9990a5c6c73f4
+        DEPLOY_SHA256=620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff
         ;;
     *) echo "Unsupported AppImage architecture: $TARGET_ARCH" >&2; exit 2 ;;
 esac
@@ -28,7 +28,7 @@ APPDIR="$WORK_TMP/fyle-AppDir"
 rm -rf "$APPDIR" "$WORK_TMP/fyle-appimage-output"
 mkdir -p "$APPDIR" "$WORK_TMP/fyle-appimage-output"
 curl --fail --location --retry 3 \
-    "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-${DEPLOY_ARCH}.AppImage" \
+    "https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-${DEPLOY_ARCH}.AppImage" \
     --output "$APPIMAGE_TOOL"
 printf '%s  %s\n' "$DEPLOY_SHA256" "$APPIMAGE_TOOL" | sha256sum --check --status
 chmod +x "$APPIMAGE_TOOL"

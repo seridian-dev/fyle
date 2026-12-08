@@ -58,7 +58,7 @@ pub fn parse_args() -> LaunchTarget {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--help" | "-h") => {
-                println!("Fyle {}\nUsage: fyle [--home | --downloads | PATH | file:///PATH]\nUse fyle-cli doctor for desktop diagnostics.", env!("CARGO_PKG_VERSION"));
+                println!("Fyle {}\nUsage: fyle [--home | --downloads | PATH | file:///PATH]\nUse fyle-cli doctor for desktop diagnostics.\nby Seridian · seridian.dev", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
             Some("--version" | "-v") => {

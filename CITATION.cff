@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use Fyle, please cite it as below."
+title: "Fyle: open-source file manager in Rust"
+type: software
+license: MIT
+repository-code: "https://github.com/seridian-dev/fyle"
+authors:
+  - name: "Seridian"
+    website: "https://seridian.dev"
+version: 0.10.1
