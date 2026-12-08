@@ -1,6 +1,6 @@
 [package]
 name = "fyle"
-version = "0.10.0"
+version = "0.10.1"
 edition = "2021"
 description = "A cyberpunk desktop file manager and native source editor"
 authors = ["Fyle Team"]
@@ -87,3 +87,10 @@ required-features = ["gui"]
 [[bin]]
 name = "fyle-cli"
 path = "src/bin/fyle-cli.rs"
+
+# objc2 0.4.1 (via winit 0.29/glutin 0.31) no longer compiles on Rust 1.100: its
+# Ivar iterator forwarding names `Target: Iterator` items the compiler now rejects.
+# The vendored copy only drops the optional nth/nth_back overrides. Both crates are MIT-licensed upstream.
+[patch.crates-io]
+objc2 = { path = "vendor/objc2" }
+objc2-beta = { path = "vendor/objc2-beta", package = "objc2" }
