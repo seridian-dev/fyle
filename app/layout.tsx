@@ -3,7 +3,7 @@ import "./globals.css";
 import { DESCRIPTION, PITCH, SITE_URL } from "./site";
 
 const title = "Fyle: open-source file manager for Linux, macOS and Windows";
-const image = "/fyle/social-preview.png";
+const image = "social-preview.png";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL + "/"),
