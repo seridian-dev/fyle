@@ -107,12 +107,11 @@ jobs:
           Copy-Item target/release/fyle.exe, target/release/fyle-cli.exe "$folder/bin/"
           Copy-Item LICENSE, README.md $folder
           Compress-Archive -Path $folder -DestinationPath "$folder.zip"
+          Remove-Item -Recurse -Force $folder
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.platform }}-${{ matrix.arch }}
-          path: |
-            dist/*
-            !dist/*/**
+          path: dist/*
           if-no-files-found: error
           retention-days: 7
 
