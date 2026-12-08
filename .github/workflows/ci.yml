@@ -10,6 +10,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --no-default-features
+      - name: GUI binaries compile on this platform
+        if: runner.os == 'Windows'
+        run: cargo check --locked --bins
   desktop:
     runs-on: ubuntu-latest
     steps:
