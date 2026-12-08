@@ -1,0 +1,4 @@
+User-Agent: *
+Allow: /
+
+Sitemap: https://seridian-dev.github.io/fyle/sitemap.xml
